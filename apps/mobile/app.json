@@ -83,6 +83,7 @@
       ],
       "expo-asset",
       "./plugins/withFmtConstevalFix",
+      "./plugins/withPodDeploymentTarget",
       [
         "expo-notifications",
         {
