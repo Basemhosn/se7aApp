@@ -60,6 +60,23 @@ import {
 import * as haptics from "@/lib/haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { readCachedLedger, writeCachedLedger } from "@/lib/ledgerCache";
+import {
+  homeKeys,
+  useCardioToday,
+  useDayStatus,
+  useFastingCurrent,
+  useReportMeta,
+  useSleepToday,
+  useStreak,
+  useWaterToday,
+  type CardioTodayResponse,
+  type DayStatusResponse,
+  type FastingActiveResponse,
+  type SleepTodayResponse,
+  type StreakResponse,
+  type WaterTodayResponse,
+} from "@/queries/home";
+import { queryClient } from "@/lib/queryClient";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
 // Module-level warm cache for macroMode. AsyncStorage is async, so a
@@ -96,86 +113,9 @@ AsyncStorage.getItem("home.macroMode")
  *   FAB (unchanged 7 quick-log actions)
  */
 
-// ── Types (unchanged from prior Home) ──────────────────────────────
-
-interface WaterTodayResponse {
-  total_ml: number;
-  target_ml: number;
-  entries: number;
-}
-
-interface DayStatusResponse {
-  kind: "lift" | "rest" | "none";
-  base_target: number | null;
-  delta_applied: number;
-  adjusted_target: number | null;
-}
-
-interface FastingActiveResponse {
-  active: { id: number; started_at: string; target_hours: number } | null;
-}
-
-interface StreakResponse {
-  current_days: number;
-  longest_days: number;
-  days_this_week: number;
-  todays_status: "logged" | "not_yet";
-  freezes_available_this_month: number;
-  freezes_monthly_budget: number;
-  freezable_days: string[];
-  // Optional: server added this in build 62 (2026-09-15). Client
-  // must tolerate absence so a rollback or slow deploy doesn't crash
-  // the Home tab on cold open.
-  week_days?: {
-    day_key: string;
-    covered: boolean;
-    is_today: boolean;
-    is_future: boolean;
-  }[];
-}
-
-interface SleepTodayResponse {
-  last_night: {
-    night_date: string;
-    duration_minutes: number;
-    sleep_score: number | null;
-    hrv_ms: number | null;
-    resting_hr_bpm: number | null;
-    source: string;
-  } | null;
-  seven_day: {
-    nights_logged: number;
-    avg_duration_minutes: number | null;
-  };
-  recovery: {
-    day: string;
-    score: number;
-    band: "poor" | "compromised" | "primed" | null;
-    source: string;
-  } | null;
-}
-
-interface CardioTodayResponse {
-  sessions: {
-    id: number;
-    kind: string;
-    duration_min: number;
-    distance_km: number | null;
-    kcal_burned: number | null;
-  }[];
-  totals: {
-    duration_min: number;
-    distance_km: number;
-    kcal_burned: number;
-  };
-  activity: {
-    // Nullable since 2026-11 — API returns null when there's no
-    // daily_activity row for the requested day, so the UI can show
-    // "—" for un-backfilled past days instead of a misleading "0".
-    steps: number | null;
-    active_kcal: number | null;
-  };
-}
+// Response types + query hooks for the secondary Home endpoints live
+// in src/queries/home.ts. Ledger + profile remain inline below because
+// their optimistic-merge logic isn't a clean useQuery fit yet.
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 const SWIPE_THRESHOLD = 60;
@@ -203,11 +143,6 @@ export default function Home() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [ledger, setLedger] = useState<LedgerDayResponse | null>(null);
   const [viewOffset, setViewOffset] = useState(0);
-  const [water, setWater] = useState<WaterTodayResponse | null>(null);
-  const [dayStatus, setDayStatus] = useState<DayStatusResponse | null>(null);
-  const [fasting, setFasting] = useState<FastingActiveResponse | null>(null);
-  const [streak, setStreak] = useState<StreakResponse | null>(null);
-  const [cardio, setCardio] = useState<CardioTodayResponse | null>(null);
   // Live HealthKit read for today. The server-side `daily_activity`
   // table only updates when useHealthSync fires (once per session + on
   // pull-to-refresh), so it lags Apple Health's live number by minutes
@@ -216,12 +151,6 @@ export default function Home() {
   const [liveToday, setLiveToday] = useState<{
     steps: number;
     activeKcal: number;
-  } | null>(null);
-  const [sleep, setSleep] = useState<SleepTodayResponse | null>(null);
-  const [reportMeta, setReportMeta] = useState<{
-    week_index: number;
-    total_weeks: number;
-    checkpoints_met: number[];
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [pageIndex, setPageIndex] = useState(0);
@@ -321,6 +250,34 @@ export default function Home() {
   const viewDateIso = useMemo(() => isoOffset(viewOffset), [viewOffset]);
   const isToday = viewOffset === 0;
   const dateStrip = useMemo(() => buildDateStrip(viewOffset), [viewOffset]);
+
+  // ── Secondary endpoint hooks ─────────────────────────────────────
+  // React Query caches each of these across unmounts (10 min), so
+  // tab-switching no longer refetches from scratch. All seven run in
+  // parallel when `user` is present; each updates its own slice of UI
+  // as it resolves. The useQuery `data` is nullable (loading / error),
+  // so downstream consumers already tolerate `undefined` — they used
+  // to tolerate `null` from useState.
+  const tzOffsetMin = useMemo(() => -new Date().getTimezoneOffset(), []);
+  const hasUser = !!user;
+  const { data: water } = useWaterToday(hasUser);
+  const { data: dayStatus } = useDayStatus(hasUser);
+  const { data: fasting } = useFastingCurrent(hasUser);
+  const { data: streak } = useStreak(tzOffsetMin, hasUser);
+  const { data: cardio } = useCardioToday(viewDateIso, isToday, hasUser);
+  const { data: sleep } = useSleepToday(hasUser);
+  const { data: reportMetaRaw } = useReportMeta(hasUser);
+  const reportMeta = useMemo(
+    () =>
+      reportMetaRaw?.report
+        ? {
+            week_index: reportMetaRaw.report.week_index,
+            total_weeks: reportMetaRaw.report.total_weeks,
+            checkpoints_met: reportMetaRaw.report.checkpoints_met ?? [],
+          }
+        : null,
+    [reportMetaRaw]
+  );
 
   // ── Weekly ritual scheduler (idempotent) ─────────────────────────
   useEffect(() => {
@@ -459,47 +416,12 @@ export default function Home() {
         console.warn("ledger fetch failed", e);
       });
 
-    // Non-critical fetches — fire-and-set. A slow sleep endpoint no
-    // longer blocks the ring or the meal list from appearing.
-    api<WaterTodayResponse>("/api/water/today")
-      .then(setWater)
-      .catch(() => {});
-    api<DayStatusResponse>("/api/day/status")
-      .then(setDayStatus)
-      .catch(() => {});
-    api<FastingActiveResponse>("/api/fasting/current")
-      .then(setFasting)
-      .catch(() => {});
-    api<StreakResponse>(`/api/streaks?tz_offset_min=${tzOffsetMin}`)
-      .then(setStreak)
-      .catch(() => {});
-    api<CardioTodayResponse>(
-      isToday ? "/api/cardio/today" : `/api/cardio/today?day=${viewDateIso}`
-    )
-      .then(setCardio)
-      .catch(() => {});
-    api<SleepTodayResponse>("/api/sleep/today")
-      .then(setSleep)
-      .catch(() => {});
-    api<{
-      report: {
-        week_index: number;
-        total_weeks: number;
-        checkpoints_met?: number[];
-      } | null;
-    }>("/api/reports/current")
-      .then((reportRes) => {
-        setReportMeta(
-          reportRes.report
-            ? {
-                week_index: reportRes.report.week_index,
-                total_weeks: reportRes.report.total_weeks,
-                checkpoints_met: reportRes.report.checkpoints_met ?? [],
-              }
-            : null
-        );
-      })
-      .catch(() => {});
+    // Water / day-status / fasting / streak / cardio / sleep /
+    // report-meta are React Query hooks now (see secondary endpoint
+    // hooks above). Invalidate on refresh so pull-to-refresh stays
+    // honest; React Query returns cached data instantly and refetches
+    // in the background.
+    queryClient.invalidateQueries({ queryKey: ["home"] });
 
     // Live-read HealthKit for the visible day so numbers match Apple
     // Health exactly. `getDailyStepCountSamples` with `period: 1440`
@@ -589,15 +511,25 @@ export default function Home() {
   const addWater = async (ml: number) => {
     if (!water) return;
     const prev = water;
-    setWater({ ...water, total_ml: water.total_ml + ml, entries: water.entries + 1 });
+    const next: WaterTodayResponse = {
+      ...water,
+      total_ml: water.total_ml + ml,
+      entries: water.entries + 1,
+    };
+    // Optimistic cache update: writes to React Query's cache directly
+    // so the UI re-renders with the new total in the same frame. On
+    // POST failure we restore the prior value; on success we invalidate
+    // so the next read refetches the authoritative server value.
+    queryClient.setQueryData(homeKeys.water(), next);
     try {
       await api("/api/water/log", {
         method: "POST",
         body: JSON.stringify({ ml }),
       });
       markDayDirty();
+      queryClient.invalidateQueries({ queryKey: homeKeys.water() });
     } catch {
-      setWater(prev);
+      queryClient.setQueryData(homeKeys.water(), prev);
     }
   };
 
@@ -802,7 +734,7 @@ export default function Home() {
               value: Math.round(midOf(totals?.sodium_mg)),
               target: profile?.daily_sodium_mg ?? 2300,
             },
-            sleep: isToday ? sleep : null,
+            sleep: isToday ? (sleep ?? null) : null,
           }}
           activity={(() => {
             // Steps + burned kcal are now fetched for past days too
@@ -978,7 +910,7 @@ export default function Home() {
       <StreakSheet
         open={streakSheetOpen}
         onClose={() => setStreakSheetOpen(false)}
-        streak={streak}
+        streak={streak ?? null}
         onFreeze={applyFreeze}
         isArabic={isArabic}
       />
