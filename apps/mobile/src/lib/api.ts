@@ -87,6 +87,37 @@ export function rateLimitMessage(err: RateLimitedError): {
   };
 }
 
+// Turn a server `details` payload into a short human-readable string.
+// Strings pass through. Zod flatten shape `{ formErrors, fieldErrors }`
+// collapses to "field: first error". Anything else falls back to JSON
+// so the user sees something actionable instead of "[object Object]".
+function formatDetails(details: unknown): string | null {
+  if (details == null) return null;
+  if (typeof details === "string") return details;
+  if (typeof details === "object") {
+    const d = details as {
+      formErrors?: string[];
+      fieldErrors?: Record<string, string[]>;
+    };
+    if (d.fieldErrors && typeof d.fieldErrors === "object") {
+      for (const [field, errs] of Object.entries(d.fieldErrors)) {
+        if (Array.isArray(errs) && errs.length > 0) {
+          return `${field}: ${errs[0]}`;
+        }
+      }
+    }
+    if (Array.isArray(d.formErrors) && d.formErrors.length > 0) {
+      return d.formErrors[0] ?? null;
+    }
+    try {
+      return JSON.stringify(details);
+    } catch {
+      return null;
+    }
+  }
+  return String(details);
+}
+
 async function parseOrThrow<T>(res: Response, route: string): Promise<T> {
   let body: unknown = null;
   try {
@@ -144,7 +175,7 @@ async function parseOrThrow<T>(res: Response, route: string): Promise<T> {
     // bare error code for diagnosing one-off AI/schema failures.
     const detailStr =
       body && typeof body === "object" && "details" in body
-        ? String((body as { details: unknown }).details)
+        ? formatDetails((body as { details: unknown }).details)
         : null;
     const message = detailStr ? `${err}: ${detailStr}` : err;
     throw new ApiError(res.status, message, body);

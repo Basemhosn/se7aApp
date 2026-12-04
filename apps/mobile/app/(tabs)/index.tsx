@@ -6,7 +6,6 @@ import {
   AppState,
   Dimensions,
   FlatList,
-  Image,
   Modal,
   PanResponder,
   Platform,
@@ -18,6 +17,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -61,6 +61,18 @@ import * as haptics from "@/lib/haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { readCachedLedger, writeCachedLedger } from "@/lib/ledgerCache";
 import { colors, font, radius, spacing } from "@/lib/theme";
+
+// Module-level warm cache for macroMode. AsyncStorage is async, so a
+// naive useEffect read paints the default "remaining" for one frame
+// then swaps. Warming at module load means subsequent Home remounts
+// (tab switches, re-renders) get the stored value synchronously. First
+// cold open still flashes once until MMKV replaces AsyncStorage.
+let macroModeWarm: "remaining" | "eaten" | null = null;
+AsyncStorage.getItem("home.macroMode")
+  .then((v) => {
+    if (v === "eaten" || v === "remaining") macroModeWarm = v;
+  })
+  .catch(() => {});
 
 /**
  * Home tab — Cal.ai-inspired swipeable pager (2026-09-03 revamp).
@@ -226,11 +238,15 @@ export default function Home() {
   // tradition, matches honest-ranges "what you have left") and "eaten".
   // Persisted so the user's preference survives tab switches + relaunches.
   const [macroMode, setMacroMode] = useState<"remaining" | "eaten">(
-    "remaining"
+    () => macroModeWarm ?? "remaining"
   );
   useEffect(() => {
+    if (macroModeWarm != null) return;
     AsyncStorage.getItem("home.macroMode").then((v) => {
-      if (v === "eaten" || v === "remaining") setMacroMode(v);
+      if (v === "eaten" || v === "remaining") {
+        macroModeWarm = v;
+        setMacroMode(v);
+      }
     });
   }, []);
   // Paint the last-known ledger from AsyncStorage before any network
@@ -242,6 +258,7 @@ export default function Home() {
   const toggleMacroMode = useCallback(() => {
     setMacroMode((prev) => {
       const next = prev === "remaining" ? "eaten" : "remaining";
+      macroModeWarm = next;
       AsyncStorage.setItem("home.macroMode", next).catch(() => {});
       haptics.selection();
       return next;
@@ -344,186 +361,173 @@ export default function Home() {
   }, [anniversary]);
 
   // ── Data load ────────────────────────────────────────────────────
+  // Each fetch updates its own slice of state as soon as it resolves,
+  // so one slow endpoint no longer gates the entire Home render. The
+  // loading spinner dismisses once profile + ledger (the critical path)
+  // have landed; everything else — water, streaks, sleep, cardio, report
+  // metadata, HealthKit — streams in independently.
   const load = useCallback(async () => {
     if (!user) return;
-    try {
     const tzOffsetMin = -new Date().getTimezoneOffset();
     const ledgerPath = isToday
       ? `/api/ledger/today?tz_offset_min=${tzOffsetMin}`
       : `/api/ledger/today?date=${viewDateIso}&tz_offset_min=${tzOffsetMin}`;
-    const [
-      { data: profileData },
-      ledgerRes,
-      waterRes,
-      dayRes,
-      fastingRes,
-      streakRes,
-      cardioRes,
-      sleepRes,
-      reportRes,
-    ] = await Promise.all([
+
+    // Profile — gates the onboarding redirect, so it's on the critical
+    // path. If it fails we keep the old profile state (the user still
+    // sees their previous data).
+    const profilePromise: Promise<void> = Promise.resolve(
       supabase
         .from("profiles")
         .select("*")
         .eq("user_id", user.id)
-        .maybeSingle(),
-      // If the ledger fetch itself fails (timeout, transient 500), we
-      // want the rest of the screen to still load. null means "keep
-      // existing ledger state" — the user sees their last-known data
-      // instead of a stuck loading spinner. Pull-to-refresh will retry.
-      api<LedgerDayResponse>(ledgerPath).catch((e) => {
-        console.warn("ledger fetch failed", e);
-        return null;
-      }),
-      api<WaterTodayResponse>("/api/water/today").catch(() => ({
-        total_ml: 0,
-        target_ml: 2500,
-        entries: 0,
-      })),
-      api<DayStatusResponse>("/api/day/status").catch(() => null),
-      api<FastingActiveResponse>("/api/fasting/current").catch(() => ({
-        active: null,
-      })),
-      api<StreakResponse>(
-        `/api/streaks?tz_offset_min=${tzOffsetMin}`
-      ).catch(() => null),
-      api<CardioTodayResponse>(
-        isToday
-          ? "/api/cardio/today"
-          : `/api/cardio/today?day=${viewDateIso}`
-      ).catch(() => null),
-      api<SleepTodayResponse>("/api/sleep/today").catch(() => null),
-      api<{
-        report: {
-          week_index: number;
-          total_weeks: number;
-          checkpoints_met?: number[];
-        } | null;
-      }>("/api/reports/current").catch(() => ({ report: null })),
-    ]);
-    if (profileData && !profileData.onboarded_at) {
-      router.replace("/onboarding");
-      return;
-    }
-    setProfile(profileData as Profile);
-    // If the ledger fetch failed we skip updating ledger state (keep
-    // the last-known good view) but continue applying the other
-    // responses — water, day status, streaks, etc. all still move
-    // forward instead of the whole screen staying stuck.
-    const pending =
-      ledgerRes && isToday ? peekOptimisticLogItems() : [];
-    if (ledgerRes && pending.length > 0) {
-      // Dedup by scan_id FIRST (plate/menu scans carry one through from
-      // calendarCache). Name-matching is a fallback for sources that
-      // don't have a scan_id (voice-log, manual meal, barcode).
-      const serverScanIds = new Set(
-        ledgerRes.totals.items
-          .map((it) => it.scan_id)
-          .filter((id): id is string => !!id)
-      );
-      const serverNames = new Set(
-        ledgerRes.totals.items.map((it) => it.name.toLowerCase())
-      );
-      const stillPending = pending.filter((p) => {
-        if (p.scan_id && serverScanIds.has(p.scan_id)) return false;
-        return !serverNames.has(p.name.toLowerCase());
-      });
-      // Preserve the optimistic preview URI when the server has
-      // matched by scan_id but came back WITHOUT a photo_url. Happens
-      // when the storage upload silently failed on the scan route
-      // (image_stored: false on the scan response) — without this
-      // patch, the row would show no thumbnail forever. The local
-      // file:// URI still works as a fallback until the user reopens
-      // the app and the cache is gone.
-      const optimisticPhotosByScanId = new Map<string, string>();
-      for (const p of pending) {
-        if (p.scan_id && p.photo_url) {
-          optimisticPhotosByScanId.set(p.scan_id, p.photo_url);
+        .maybeSingle()
+    )
+      .then(({ data }) => {
+        if (data && !data.onboarded_at) {
+          router.replace("/onboarding");
+          return;
         }
-      }
-      const ledgerWithFallbackPhotos = {
-        ...ledgerRes,
-        totals: {
-          ...ledgerRes.totals,
-          items: ledgerRes.totals.items.map((it) => {
-            if (it.photo_url || !it.scan_id) return it;
-            const fallback = optimisticPhotosByScanId.get(it.scan_id);
-            return fallback ? { ...it, photo_url: fallback } : it;
-          }),
-        },
-      };
-      setLedger(
-        stillPending.length > 0
-          ? mergePendingIntoLedger(ledgerWithFallbackPhotos, stillPending)
-          : ledgerWithFallbackPhotos
-      );
-      if (stillPending.length === 0) {
-        clearOptimisticLogItems();
-      }
-      // Cache the authoritative server ledger (not the pending-merged
-      // one) so the next cold-open paints from the real data, not an
-      // optimistic overlay that may no longer apply.
-      writeCachedLedger(viewDateIso, ledgerWithFallbackPhotos);
-    } else if (ledgerRes) {
-      setLedger(ledgerRes);
-      writeCachedLedger(viewDateIso, ledgerRes);
-    }
-    setWater(waterRes);
-    setDayStatus(dayRes);
-    setFasting(fastingRes);
-    setStreak(streakRes);
-    setCardio(cardioRes);
-    setSleep(sleepRes);
+        if (data) setProfile(data as Profile);
+      })
+      .catch(() => {});
+
+    // Ledger — complex because it merges with optimistic client state
+    // (scans in flight, voice logs). Kept as one block so the merge
+    // logic stays contiguous.
+    const ledgerPromise: Promise<void> = api<LedgerDayResponse>(ledgerPath)
+      .then((ledgerRes) => {
+        const pending = isToday ? peekOptimisticLogItems() : [];
+        if (pending.length > 0) {
+          // Dedup by scan_id FIRST (plate/menu scans carry one through
+          // from calendarCache). Name-matching is a fallback for sources
+          // that don't have a scan_id (voice-log, manual meal, barcode).
+          const serverScanIds = new Set(
+            ledgerRes.totals.items
+              .map((it) => it.scan_id)
+              .filter((id): id is string => !!id)
+          );
+          const serverNames = new Set(
+            ledgerRes.totals.items.map((it) => it.name.toLowerCase())
+          );
+          const stillPending = pending.filter((p) => {
+            if (p.scan_id && serverScanIds.has(p.scan_id)) return false;
+            return !serverNames.has(p.name.toLowerCase());
+          });
+          // Preserve the optimistic preview URI when the server has
+          // matched by scan_id but came back WITHOUT a photo_url. Happens
+          // when the storage upload silently failed on the scan route
+          // (image_stored: false on the scan response) — without this
+          // patch the row would show no thumbnail forever. The local
+          // file:// URI still works as a fallback until the user reopens
+          // the app and the cache is gone.
+          const optimisticPhotosByScanId = new Map<string, string>();
+          for (const p of pending) {
+            if (p.scan_id && p.photo_url) {
+              optimisticPhotosByScanId.set(p.scan_id, p.photo_url);
+            }
+          }
+          const ledgerWithFallbackPhotos = {
+            ...ledgerRes,
+            totals: {
+              ...ledgerRes.totals,
+              items: ledgerRes.totals.items.map((it) => {
+                if (it.photo_url || !it.scan_id) return it;
+                const fallback = optimisticPhotosByScanId.get(it.scan_id);
+                return fallback ? { ...it, photo_url: fallback } : it;
+              }),
+            },
+          };
+          setLedger(
+            stillPending.length > 0
+              ? mergePendingIntoLedger(ledgerWithFallbackPhotos, stillPending)
+              : ledgerWithFallbackPhotos
+          );
+          if (stillPending.length === 0) {
+            clearOptimisticLogItems();
+          }
+          // Cache the authoritative server ledger (not the pending-merged
+          // one) so the next cold-open paints from the real data, not an
+          // optimistic overlay that may no longer apply.
+          writeCachedLedger(viewDateIso, ledgerWithFallbackPhotos);
+        } else {
+          setLedger(ledgerRes);
+          writeCachedLedger(viewDateIso, ledgerRes);
+        }
+      })
+      .catch((e) => {
+        console.warn("ledger fetch failed", e);
+      });
+
+    // Non-critical fetches — fire-and-set. A slow sleep endpoint no
+    // longer blocks the ring or the meal list from appearing.
+    api<WaterTodayResponse>("/api/water/today")
+      .then(setWater)
+      .catch(() => {});
+    api<DayStatusResponse>("/api/day/status")
+      .then(setDayStatus)
+      .catch(() => {});
+    api<FastingActiveResponse>("/api/fasting/current")
+      .then(setFasting)
+      .catch(() => {});
+    api<StreakResponse>(`/api/streaks?tz_offset_min=${tzOffsetMin}`)
+      .then(setStreak)
+      .catch(() => {});
+    api<CardioTodayResponse>(
+      isToday ? "/api/cardio/today" : `/api/cardio/today?day=${viewDateIso}`
+    )
+      .then(setCardio)
+      .catch(() => {});
+    api<SleepTodayResponse>("/api/sleep/today")
+      .then(setSleep)
+      .catch(() => {});
+    api<{
+      report: {
+        week_index: number;
+        total_weeks: number;
+        checkpoints_met?: number[];
+      } | null;
+    }>("/api/reports/current")
+      .then((reportRes) => {
+        setReportMeta(
+          reportRes.report
+            ? {
+                week_index: reportRes.report.week_index,
+                total_weeks: reportRes.report.total_weeks,
+                checkpoints_met: reportRes.report.checkpoints_met ?? [],
+              }
+            : null
+        );
+      })
+      .catch(() => {});
+
     // Live-read HealthKit for the visible day so numbers match Apple
-    // Health exactly. Previously only today was live-read and past
-    // days fell back to the server's `daily_activity` cache — which
-    // can drift significantly (user reported past days off by thousands
-    // of steps). `getDailyStepCountSamples` with `period: 1440` mirrors
-    // the day totals in the Health app's All Recorded Data view, so
-    // every day the user has ever had the device is now accurate.
+    // Health exactly. `getDailyStepCountSamples` with `period: 1440`
+    // mirrors the day totals in the Health app's All Recorded Data view.
     if (Platform.OS === "ios") {
-      try {
-        const [steps, activeKcal] = isToday
-          ? await Promise.all([
-              HK.readTodaySteps(),
-              HK.readTodayActiveEnergy(),
-            ])
-          : await Promise.all([
-              HK.readDaySteps(viewDateIso),
-              HK.readDayActiveEnergy(viewDateIso),
-            ]);
-        setLiveToday({ steps, activeKcal });
-      } catch {
-        setLiveToday(null);
-      }
+      (isToday
+        ? Promise.all([HK.readTodaySteps(), HK.readTodayActiveEnergy()])
+        : Promise.all([
+            HK.readDaySteps(viewDateIso),
+            HK.readDayActiveEnergy(viewDateIso),
+          ])
+      )
+        .then(([steps, activeKcal]) => {
+          setLiveToday({ steps, activeKcal });
+        })
+        .catch(() => {
+          setLiveToday(null);
+        });
     } else {
       setLiveToday(null);
     }
-    setReportMeta(
-      reportRes.report
-        ? {
-            week_index: reportRes.report.week_index,
-            total_weeks: reportRes.report.total_weeks,
-            checkpoints_met: reportRes.report.checkpoints_met ?? [],
-          }
-        : null
-    );
+
+    // Dismiss the loading spinner as soon as the critical path
+    // (profile + ledger) has resolved. Everything else keeps streaming
+    // into its own state slice after this point.
+    await Promise.all([profilePromise, ledgerPromise]);
     setLoading(false);
-    } catch (e) {
-      // Never swallow silently — a failed ledger fetch was previously
-      // invisible, so a just-logged meal that didn't appear looked like
-      // it hadn't persisted. Surface it now so the user can pull-to-
-      // refresh or reopen.
-      setLoading(false);
-      Alert.alert(
-        isArabic ? "تعذّر التحديث" : "Couldn't refresh",
-        (e as Error).message ||
-          (isArabic
-            ? "أعد المحاولة أو اسحب للأسفل لإعادة التحميل."
-            : "Try again or pull down to refresh.")
-      );
-    }
-  }, [user, isToday, viewDateIso, isArabic]);
+  }, [user, isToday, viewDateIso]);
 
   useFocusEffect(
     useCallback(() => {
@@ -2050,6 +2054,8 @@ function PendingScanCard({
           <Image
             source={{ uri: scan.previewUri }}
             style={styles.pendingThumb}
+            contentFit="cover"
+            transition={120}
           />
         ) : (
           <View style={[styles.pendingThumb, styles.pendingThumbPh]}>
@@ -2117,6 +2123,59 @@ function PendingScanCard({
 }
 
 // ────────────────────────────────────────────────────────────────────
+// Meal row — memoized so logging/editing one meal doesn't re-render all
+// other rows in the slot. `group` references come from a useMemo in
+// MealsList keyed to `items`, so they stay referentially stable until
+// the ledger itself changes. `onItemTap` is the stable setSelectedMeal
+// setter, so memo only breaks on actual data change.
+
+const MealRow = memo(function MealRow({
+  group,
+  isLast,
+  onItemTap,
+}: {
+  group: MealGroup;
+  isLast: boolean;
+  onItemTap: (items: MealItemRow[]) => void;
+}) {
+  const total = group.items.reduce(
+    (acc, it) => acc + Math.round((it.kcal_low + it.kcal_high) / 2),
+    0
+  );
+  const primary = group.items[0]!;
+  const extraCount = group.items.length - 1;
+  const displayName =
+    extraCount > 0 ? `${primary.name} + ${extraCount} more` : primary.name;
+  return (
+    <Pressable
+      onPress={() => onItemTap(group.items)}
+      style={[styles.mealItemRow, !isLast && styles.mealRowDivider]}
+      accessibilityRole="button"
+      accessibilityLabel={`${displayName}, ${total} kcal. Tap for details`}
+    >
+      {group.photoUrl ? (
+        <Image
+          source={{ uri: group.photoUrl }}
+          style={styles.mealItemThumb}
+          contentFit="cover"
+          transition={120}
+        />
+      ) : null}
+      <Text style={styles.mealItemName} numberOfLines={1}>
+        {displayName}
+      </Text>
+      <Text style={styles.mealItemMeta}>{total} kcal</Text>
+      <Ionicons
+        name="chevron-forward"
+        size={14}
+        color={colors.dim}
+        style={{ marginLeft: 2 }}
+      />
+    </Pressable>
+  );
+});
+
+// ────────────────────────────────────────────────────────────────────
 // Meals list
 
 function MealsList({
@@ -2138,6 +2197,16 @@ function MealsList({
 }) {
   const items = totals?.items ?? [];
   const usePlanned = !isToday && plannedItems.length > 0;
+  // Bucket items by slot once, and memoize the plate-scan grouping so
+  // an unrelated parent re-render doesn't rebuild a Map for every slot.
+  const bySlot = useMemo(() => {
+    const out = new Map<string, { items: MealItemRow[]; groups: MealGroup[] }>();
+    for (const slot of SLOTS) {
+      const slotItems = items.filter((it) => it.meal_slot === slot);
+      out.set(slot, { items: slotItems, groups: groupMealItems(slotItems) });
+    }
+    return out;
+  }, [items]);
   return (
     <View style={styles.mealsWrap}>
       <View style={styles.mealsHeadRow}>
@@ -2154,7 +2223,9 @@ function MealsList({
       <View style={styles.mealsCard}>
         {SLOTS.map((slot, i) => {
           const meta = SLOT_META[slot];
-          const slotItems = items.filter((it) => it.meal_slot === slot);
+          const slotData = bySlot.get(slot);
+          const slotItems = slotData?.items ?? [];
+          const slotGroups = slotData?.groups ?? [];
           const slotPlanned = usePlanned
             ? plannedItems.filter((p) => p.slot === slot)
             : [];
@@ -2257,53 +2328,14 @@ function MealsList({
                     // showed no photo and offered a distracting
                     // "log again" action for a meal that was already
                     // in the ledger.
-                    groupMealItems(slotItems).map((group, idx, arr) => {
-                      const total = group.items.reduce(
-                        (acc, it) =>
-                          acc + Math.round((it.kcal_low + it.kcal_high) / 2),
-                        0
-                      );
-                      const primary = group.items[0]!;
-                      const extraCount = group.items.length - 1;
-                      const displayName =
-                        extraCount > 0
-                          ? `${primary.name} + ${extraCount} more`
-                          : primary.name;
-                      return (
-                        <Pressable
-                          key={group.key}
-                          onPress={() => onItemTap(group.items)}
-                          style={[
-                            styles.mealItemRow,
-                            idx < arr.length - 1 && styles.mealRowDivider,
-                          ]}
-                          accessibilityRole="button"
-                          accessibilityLabel={
-                            `${displayName}, ${total} kcal. Tap for details`
-                          }
-                        >
-                          {group.photoUrl ? (
-                            <Image
-                              source={{ uri: group.photoUrl }}
-                              style={styles.mealItemThumb}
-                            />
-                          ) : null}
-                          <Text
-                            style={styles.mealItemName}
-                            numberOfLines={1}
-                          >
-                            {displayName}
-                          </Text>
-                          <Text style={styles.mealItemMeta}>{total} kcal</Text>
-                          <Ionicons
-                            name="chevron-forward"
-                            size={14}
-                            color={colors.dim}
-                            style={{ marginLeft: 2 }}
-                          />
-                        </Pressable>
-                      );
-                    })
+                    slotGroups.map((group, idx, arr) => (
+                      <MealRow
+                        key={group.key}
+                        group={group}
+                        isLast={idx === arr.length - 1}
+                        onItemTap={onItemTap}
+                      />
+                    ))
                   ) : (
                     slotPlanned.map((p, idx) => (
                       <View

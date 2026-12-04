@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, ActivityIndicator } from "react-native";
 import { colors, font, radius, spacing } from "@/lib/theme";
+import * as haptics from "@/lib/haptics";
 
 export function Btn({
   label,
@@ -15,9 +16,16 @@ export function Btn({
   variant?: "primary" | "ghost";
 }) {
   const isDisabled = disabled || loading;
+  const handlePress = () => {
+    // Light tap on every button press. Semantic haptic variants
+    // (success/warning) stay the caller's responsibility — this is just
+    // the baseline "I felt the tap" response every CTA should have.
+    haptics.tap();
+    onPress();
+  };
   return (
     <Pressable
-      onPress={onPress}
+      onPress={handlePress}
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityLabel={label}

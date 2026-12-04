@@ -1,7 +1,5 @@
 import { useCallback, useState } from "react";
 import {
-  ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,12 +7,14 @@ import {
   Text,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { api } from "@/lib/api";
 import { useEntitlement } from "@/lib/EntitlementContext";
+import { SkeletonMealRow } from "@/components/Skeleton";
 import type { LedgerDayResponse } from "@/types";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
@@ -168,8 +168,10 @@ export default function Log() {
           </Pressable>
         )}
         {loading ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator color={colors.gold} />
+          <View style={styles.skeletonCard}>
+            <SkeletonMealRow />
+            <SkeletonMealRow />
+            <SkeletonMealRow />
           </View>
         ) : ledger && ledger.totals.items.length > 0 ? (
           <View style={styles.todayCard}>
@@ -188,7 +190,12 @@ export default function Log() {
                 ]}
               >
                 {it.photo_url ? (
-                  <Image source={{ uri: it.photo_url }} style={styles.thumb} />
+                  <Image
+                    source={{ uri: it.photo_url }}
+                    style={styles.thumb}
+                    contentFit="cover"
+                    transition={120}
+                  />
                 ) : (
                   <View style={[styles.thumb, styles.thumbPh]}>
                     <Text style={styles.thumbPhText}>
@@ -540,7 +547,17 @@ const styles = StyleSheet.create({
   // Today's log
   loadingRow: {
     alignItems: "center",
+    justifyContent: "center",
     paddingVertical: spacing.xl,
+    minHeight: 140,
+  },
+  skeletonCard: {
+    backgroundColor: colors.panel,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.md,
   },
   errBanner: {
     flexDirection: "row",

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -616,6 +616,8 @@ function BodySubtab({
                   key={p.id}
                   source={{ uri: p.url }}
                   style={styles.previewThumb}
+                  contentFit="cover"
+                  transition={120}
                 />
               ) : null
             )}

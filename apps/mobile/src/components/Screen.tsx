@@ -1,4 +1,10 @@
-import { ScrollView, StyleSheet, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import type { ReactNode } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, spacing } from "@/lib/theme";
@@ -12,23 +18,33 @@ export function Screen({
   scroll?: boolean;
   footer?: ReactNode;
 }) {
+  // KeyboardAvoidingView lifts content + footer above the iOS keyboard
+  // so TextInput fields never sit behind it. "padding" is the right
+  // behavior for a bottom-aligned footer. Android's windowSoftInputMode
+  // handles this natively — we no-op there to avoid double-adjustment.
+  const content = scroll ? (
+    <ScrollView
+      style={styles.flex}
+      contentContainerStyle={[
+        styles.content,
+        footer ? styles.contentWithFooter : null,
+      ]}
+      keyboardShouldPersistTaps="handled"
+    >
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.flex, styles.content]}>{children}</View>
+  );
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-      {scroll ? (
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={[
-            styles.content,
-            footer ? styles.contentWithFooter : null,
-          ]}
-          keyboardShouldPersistTaps="handled"
-        >
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[styles.flex, styles.content]}>{children}</View>
-      )}
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        {content}
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

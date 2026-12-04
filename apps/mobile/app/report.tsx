@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/BackButton";
 import { Btn } from "@/components/Btn";
+import { Skeleton } from "@/components/Skeleton";
 import { api } from "@/lib/api";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
@@ -474,11 +475,23 @@ export default function ReportScreen() {
   );
 
   if (loading) {
+    // Shimmer the eventual layout: hero band, two macro-strip-ish rows,
+    // and three meal-slot chunks. Shape matches the loaded view so the
+    // page doesn't reflow when the data arrives.
     return (
       <Screen>
         <BackButton />
-        <View style={styles.centerFill}>
-          <ActivityIndicator color={colors.gold} />
+        <View style={styles.skeletonWrap}>
+          <Skeleton width="55%" height={28} radius={6} />
+          <Skeleton width="80%" height={14} radius={4} />
+          <View style={styles.skeletonHero} />
+          <View style={styles.skeletonRow}>
+            <Skeleton width="30%" height={12} />
+            <Skeleton width="25%" height={12} />
+          </View>
+          <Skeleton width="100%" height={120} radius={12} />
+          <Skeleton width="100%" height={120} radius={12} />
+          <Skeleton width="100%" height={120} radius={12} />
         </View>
       </Screen>
     );
@@ -1706,6 +1719,21 @@ function WeeklySummaryCard({
 
 const styles = StyleSheet.create({
   centerFill: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  skeletonWrap: {
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  skeletonHero: {
+    height: 160,
+    borderRadius: radius.lg,
+    backgroundColor: colors.panel2,
+    marginVertical: spacing.sm,
+  },
+  skeletonRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   empty: {
     flex: 1,
     alignItems: "flex-start",

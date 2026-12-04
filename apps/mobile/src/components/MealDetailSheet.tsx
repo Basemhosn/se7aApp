@@ -96,6 +96,19 @@ export function MealDetailSheet({
               const n = Number((val ?? "").trim());
               if (!Number.isFinite(n) || n <= 0) return;
               const scale = n / parsed.value;
+              // Server clamps scale to [0.05, 10] — catch typos ("4500g"
+              // instead of "450g") before they round-trip and surface as
+              // a confusing invalid_input error.
+              if (scale < 0.05 || scale > 10) {
+                haptics.errorHaptic();
+                Alert.alert(
+                  isArabic ? "رقم غير منطقي" : "That's outside the range",
+                  isArabic
+                    ? `جرّب رقماً أقرب إلى ${formatPortion(parsed)}.`
+                    : `Try a value closer to ${formatPortion(parsed)}.`
+                );
+                return;
+              }
               const label = formatPortion({ value: n, unit: parsed.unit });
               try {
                 await onEditPortion(item.id, scale, label);
@@ -128,8 +141,23 @@ export function MealDetailSheet({
             onPress: async (val) => {
               const n = Number((val ?? "").trim());
               if (!Number.isFinite(n) || n <= 0) return;
+              if (n < 0.05 || n > 10) {
+                haptics.errorHaptic();
+                Alert.alert(
+                  isArabic ? "رقم غير منطقي" : "That's outside the range",
+                  isArabic
+                    ? "جرّب مضاعفاً بين 0.05 و 10."
+                    : "Try a multiplier between 0.05 and 10."
+                );
+                return;
+              }
+              // Server requires a non-empty portion_estimate (min 1 char).
+              // Fall back to a readable scaled label so the server doesn't
+              // reject on an item that was originally logged without one.
+              const existing = (item.portion_estimate ?? "").trim();
+              const portionLabel = existing || `×${n}`;
               try {
-                await onEditPortion(item.id, n, item.portion_estimate ?? "");
+                await onEditPortion(item.id, n, portionLabel);
                 haptics.success();
               } catch (e) {
                 haptics.errorHaptic();

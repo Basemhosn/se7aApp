@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -1186,6 +1187,104 @@ export default function Onboarding() {
     // Weight: kg is canonical; lbs derived for display.
     const weightKg = Number(weight) || 60;
     const weightLbs = Math.round(weightKg * 2.20462 * 10) / 10;
+    const isArabic = i18n.language === "ar";
+    const promptHeight = () => {
+      if (heightUnit === "cm") {
+        Alert.prompt(
+          isArabic ? "الطول (سم)" : "Height (cm)",
+          isArabic ? "من 120 إلى 260" : "Between 120 and 260",
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("common.save"),
+              onPress: (val) => {
+                const n = Number((val ?? "").trim());
+                if (Number.isFinite(n) && n >= 120 && n <= 260) {
+                  setHeight(String(Math.round(n)));
+                }
+              },
+            },
+          ],
+          "plain-text",
+          String(heightCm),
+          "numeric"
+        );
+      } else {
+        Alert.prompt(
+          isArabic ? "الطول (قدم وإنش)" : "Height (ft' in)",
+          isArabic ? "مثال: 5'10" : "e.g. 5'10 or 5 10",
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("common.save"),
+              onPress: (val) => {
+                const s = (val ?? "").trim();
+                const m = s.match(/^(\d+)\D+(\d+)/) ?? s.match(/^(\d+)/);
+                if (!m) return;
+                const ft = Number(m[1]);
+                const inch = m[2] != null ? Number(m[2]) : 0;
+                if (
+                  Number.isFinite(ft) &&
+                  Number.isFinite(inch) &&
+                  ft >= 4 &&
+                  ft <= 8 &&
+                  inch >= 0 &&
+                  inch < 12
+                ) {
+                  setHeightCmFromFtIn(ft, inch);
+                }
+              },
+            },
+          ],
+          "plain-text",
+          `${heightFt}'${heightIn}`
+        );
+      }
+    };
+    const promptWeight = () => {
+      if (weightUnit === "kg") {
+        Alert.prompt(
+          isArabic ? "الوزن (كغ)" : "Weight (kg)",
+          isArabic ? "من 30 إلى 200" : "Between 30 and 200",
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("common.save"),
+              onPress: (val) => {
+                const n = Number((val ?? "").trim());
+                if (Number.isFinite(n) && n >= 30 && n <= 200) {
+                  setWeight(String(Math.round(n * 10) / 10));
+                }
+              },
+            },
+          ],
+          "plain-text",
+          String(weightKg),
+          "numeric"
+        );
+      } else {
+        Alert.prompt(
+          isArabic ? "الوزن (رطل)" : "Weight (lbs)",
+          isArabic ? "من 66 إلى 440" : "Between 66 and 440",
+          [
+            { text: t("common.cancel"), style: "cancel" },
+            {
+              text: t("common.save"),
+              onPress: (val) => {
+                const lbs = Number((val ?? "").trim());
+                if (Number.isFinite(lbs) && lbs >= 66 && lbs <= 440) {
+                  setWeight(String(Math.round((lbs / 2.20462) * 10) / 10));
+                }
+              },
+            },
+          ],
+          "plain-text",
+          String(weightLbs),
+          "numeric"
+        );
+      }
+    };
+    const typeValueLabel = isArabic ? "إدخال رقم" : "Type exact value";
     return (
       <OnboardingShell
         progress={stepIndex / (STEPS.length - 1)}
@@ -1235,6 +1334,10 @@ export default function Onboarding() {
               </>
             )}
           </View>
+          <Pressable onPress={promptHeight} hitSlop={10} style={styles.typeValueBtn}>
+            <Ionicons name="create-outline" size={14} color={colors.gold} />
+            <Text style={styles.typeValueText}>{typeValueLabel}</Text>
+          </Pressable>
         </View>
 
         <View style={{ marginTop: spacing.xl }}>
@@ -1267,6 +1370,10 @@ export default function Onboarding() {
               label={t("onboarding.size.current_weight")}
             />
           )}
+          <Pressable onPress={promptWeight} hitSlop={10} style={styles.typeValueBtn}>
+            <Ionicons name="create-outline" size={14} color={colors.gold} />
+            <Text style={styles.typeValueText}>{typeValueLabel}</Text>
+          </Pressable>
         </View>
       </OnboardingShell>
     );
@@ -1697,6 +1804,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+  },
+  typeValueBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    alignSelf: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginTop: spacing.sm,
+  },
+  typeValueText: {
+    fontFamily: font.body,
+    fontSize: 13,
+    color: colors.gold,
+    textDecorationLine: "underline",
   },
   headBack: {
     width: 30,
