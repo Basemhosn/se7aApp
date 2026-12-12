@@ -1,21 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Image,
-  Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-// StyleSheet.absoluteFillObject is used for the backdrop Pressable
-// so it sits as a sibling under the sheet View, not as a parent
-// wrapping it. The old parent-wrapping Pressable intercepted touch
-// events before the ScrollView could claim them for scrolling —
-// which is why the sheet rendered but refused to scroll down to
-// the Delete button.
+import {
+  BottomSheetBackdrop,
+  BottomSheetModal,
+  BottomSheetScrollView,
+  type BottomSheetBackdropProps,
+} from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
 import type { MealItemRow } from "@/types";
 import * as haptics from "@/lib/haptics";
@@ -32,6 +30,9 @@ import { parsePortion, formatPortion, unitLongName } from "@/lib/portion";
  * Delete is wrapped in a native confirm since it's irreversible.
  * The parent owns the DELETE fetch — we just call onDelete(id) after
  * the user confirms.
+ *
+ * Built on @gorhom/bottom-sheet: swipe-to-dismiss, native backdrop tap
+ * handling, correct touch ordering with the inner scroll view.
  */
 export function MealDetailSheet({
   items,
@@ -54,21 +55,43 @@ export function MealDetailSheet({
   isArabic: boolean;
 }) {
   const [deleting, setDeleting] = useState(false);
-  // Guard against the open-and-close race: when the user taps the
-  // meal row on Home, the modal mounts with a slide animation but
-  // iOS still routes the touchEnd event from the originating tap to
-  // whatever is now under the finger — which is this modal's
-  // backdrop. The backdrop's onPress then fires onClose immediately
-  // and the sheet appears to never open. 300ms ignore window lets
-  // the slide-in finish before the backdrop becomes dismissive.
-  const openedAt = useRef<number>(0);
+  const sheetRef = useRef<BottomSheetModal>(null);
+  const snapPoints = useMemo(() => ["88%"], []);
+
+  // Controlled open/close: items === null means "closed". Mirror that
+  // to the imperative gorhom API without fighting the user's own
+  // gestures (swipe-down, backdrop tap) which dismiss natively and
+  // notify back through handleSheetChanges.
   useEffect(() => {
-    if (items && items.length > 0) openedAt.current = Date.now();
+    if (items && items.length > 0) {
+      sheetRef.current?.present();
+    } else {
+      sheetRef.current?.dismiss();
+    }
   }, [items]);
-  const handleBackdropPress = () => {
-    if (Date.now() - openedAt.current < 300) return;
-    onClose();
-  };
+
+  // index === -1 means fully dismissed. Fire onClose so the parent
+  // clears its selected-meal state and we stay in sync with the user's
+  // gesture dismissal.
+  const handleSheetChanges = useCallback(
+    (index: number) => {
+      if (index === -1 && items && items.length > 0) onClose();
+    },
+    [items, onClose]
+  );
+
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        pressBehavior="close"
+        opacity={0.55}
+      />
+    ),
+    []
+  );
 
   const primary = items && items.length > 0 ? items[0]! : null;
   const multi = (items?.length ?? 0) > 1;
@@ -309,274 +332,261 @@ export function MealDetailSheet({
     : "";
 
   return (
-    <Modal
-      visible={!!primary}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      statusBarTranslucent
+    <BottomSheetModal
+      ref={sheetRef}
+      snapPoints={snapPoints}
+      onChange={handleSheetChanges}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={styles.sheetBg}
+      handleIndicatorStyle={styles.handleIndicator}
+      enablePanDownToClose
+      keyboardBehavior="interactive"
     >
-      <View style={styles.root}>
-        {/* Backdrop sits BENEATH the sheet so taps on the sheet
-            don't bubble through to close, and the ScrollView
-            inside the sheet owns its pan gestures cleanly. */}
+      <View style={styles.sheetInner}>
+        {/* Explicit close for users who don't recognize the drag handle.
+         *  Grabber (handleIndicator above) + swipe-down + backdrop-tap
+         *  all also dismiss natively via gorhom. */}
         <Pressable
-          style={StyleSheet.absoluteFillObject}
-          onPress={handleBackdropPress}
-        />
-        <View style={styles.sheet}>
-          {/* Grabber + close button live OUTSIDE the ScrollView so
-           * they don't scroll away with content. Both close the sheet
-           * reliably — the grabber matches iOS bottom-sheet idiom
-           * (tap or drag to dismiss) and the explicit X in the corner
-           * is unmissable for users who don't recognise the grabber. */}
-          <Pressable style={styles.grabberHit} onPress={onClose} hitSlop={12}>
-            <View style={styles.grabber} />
-          </Pressable>
-          <Pressable
-            style={styles.closeBtn}
-            onPress={onClose}
-            hitSlop={14}
-            accessibilityRole="button"
-            accessibilityLabel={isArabic ? "إغلاق" : "Close"}
+          style={styles.closeBtn}
+          onPress={onClose}
+          hitSlop={14}
+          accessibilityRole="button"
+          accessibilityLabel={isArabic ? "إغلاق" : "Close"}
+        >
+          <Ionicons name="close" size={20} color={colors.ink} />
+        </Pressable>
+        {primary ? (
+          <BottomSheetScrollView
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
           >
-            <Ionicons name="close" size={20} color={colors.ink} />
-          </Pressable>
-          {primary ? (
-            <ScrollView
-              style={{ flex: 1 }}
-              contentContainerStyle={styles.content}
-              showsVerticalScrollIndicator={false}
-            >
+            {primary.photo_url ? (
+              <Image
+                source={{ uri: primary.photo_url }}
+                style={styles.hero}
+              />
+            ) : (
+              <View style={[styles.hero, styles.heroPh]}>
+                <Ionicons name="restaurant" size={40} color={colors.dim} />
+              </View>
+            )}
 
-              {primary.photo_url ? (
-                <Image
-                  source={{ uri: primary.photo_url }}
-                  style={styles.hero}
-                />
-              ) : (
-                <View style={[styles.hero, styles.heroPh]}>
-                  <Ionicons name="restaurant" size={40} color={colors.dim} />
-                </View>
-              )}
-
-              <Text style={styles.name}>{displayName}</Text>
-              {!multi && primary.portion_estimate ? (
-                onEditPortion ? (
-                  <Pressable
-                    onPress={() => handleEditPortion(primary)}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isArabic ? "عدّل الحصة" : "Edit portion"
-                    }
-                  >
-                    <Text style={styles.portionEditable}>
-                      {primary.portion_estimate}
-                      <Text style={styles.portionEditHint}>
-                        {"  "}
-                        {isArabic ? "تعديل" : "edit"}
-                      </Text>
+            <Text style={styles.name}>{displayName}</Text>
+            {!multi && primary.portion_estimate ? (
+              onEditPortion ? (
+                <Pressable
+                  onPress={() => handleEditPortion(primary)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isArabic ? "عدّل الحصة" : "Edit portion"
+                  }
+                >
+                  <Text style={styles.portionEditable}>
+                    {primary.portion_estimate}
+                    <Text style={styles.portionEditHint}>
+                      {"  "}
+                      {isArabic ? "تعديل" : "edit"}
                     </Text>
-                  </Pressable>
-                ) : (
-                  <Text style={styles.portion}>{primary.portion_estimate}</Text>
-                )
-              ) : null}
-              {multi ? (
-                <Text style={styles.portion}>
-                  {isArabic
-                    ? `مجموع ${items!.length} عناصر`
-                    : `Combined across ${items!.length} items`}
-                </Text>
-              ) : null}
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.portion}>{primary.portion_estimate}</Text>
+              )
+            ) : null}
+            {multi ? (
+              <Text style={styles.portion}>
+                {isArabic
+                  ? `مجموع ${items!.length} عناصر`
+                  : `Combined across ${items!.length} items`}
+              </Text>
+            ) : null}
 
-              <View style={styles.badges}>
+            <View style={styles.badges}>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  {sourceLabel(primary.source)}
+                </Text>
+              </View>
+              {primary.confidence ? (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>
-                    {sourceLabel(primary.source)}
+                    {isArabic ? "دقة: " : "Confidence: "}
+                    {primary.confidence}
                   </Text>
                 </View>
-                {primary.confidence ? (
-                  <View style={styles.badge}>
-                    <Text style={styles.badgeText}>
-                      {isArabic ? "دقة: " : "Confidence: "}
-                      {primary.confidence}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
+              ) : null}
+            </View>
 
-              <View style={styles.kcalBlock}>
-                <Text style={styles.kcalValue}>{midKcal}</Text>
-                <Text style={styles.kcalUnit}>kcal</Text>
-                <Text style={styles.kcalRange}>
-                  {kcalSum.low}–{kcalSum.high}
-                </Text>
-              </View>
+            <View style={styles.kcalBlock}>
+              <Text style={styles.kcalValue}>{midKcal}</Text>
+              <Text style={styles.kcalUnit}>kcal</Text>
+              <Text style={styles.kcalRange}>
+                {kcalSum.low}–{kcalSum.high}
+              </Text>
+            </View>
 
-              {(() => {
-                // Score the whole group (plate scans) or the single
-                // item together — scoreDay sums fields across rows and
-                // runs the same algorithm, so it's correct for both.
-                const health = scoreDay(items!);
-                return (
-                  <View style={styles.scoreRow}>
-                    <HealthScorePill
-                      score={health.score}
-                      label={health.label}
-                      size="md"
-                      isArabic={isArabic}
-                    />
-                    {health.factors.length > 0 && (
-                      <View style={styles.factorList}>
-                        {health.factors.slice(0, 3).map((f, i) => (
-                          <Text key={i} style={styles.factorText}>
-                            {f.delta > 0 ? "+ " : f.delta < 0 ? "− " : "· "}
-                            {isArabic ? f.message_ar : f.message_en}
-                          </Text>
-                        ))}
-                      </View>
-                    )}
-                  </View>
-                );
-              })()}
-
-              <View style={styles.macroRow}>
-                <MacroPill
-                  label={isArabic ? "بروتين" : "Protein"}
-                  value={midProtein}
-                  low={proteinSum.low}
-                  high={proteinSum.high}
-                  tint={colors.mint}
-                />
-                <MacroPill
-                  label={isArabic ? "كارب" : "Carbs"}
-                  value={midCarb}
-                  low={carbSum.low}
-                  high={carbSum.high}
-                  tint={colors.gold}
-                />
-                <MacroPill
-                  label={isArabic ? "دهون" : "Fat"}
-                  value={midFat}
-                  low={fatSum.low}
-                  high={fatSum.high}
-                  tint={colors.coral}
-                />
-              </View>
-
-              {multi ? (
-                <View style={styles.detailBlock}>
-                  <Text style={styles.detailHead}>
-                    {(isArabic ? "عناصر" : "Items").toUpperCase()}
-                  </Text>
-                  {items!.map((it) => {
-                    const row = (
-                      <View style={styles.itemRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.itemName} numberOfLines={1}>
-                            {it.name}
-                          </Text>
-                          {it.portion_estimate ? (
-                            <Text style={styles.itemPortion}>
-                              {it.portion_estimate}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Text style={styles.itemKcal}>
-                          {Math.round((it.kcal_low + it.kcal_high) / 2)} kcal
+            {(() => {
+              // Score the whole group (plate scans) or the single
+              // item together — scoreDay sums fields across rows and
+              // runs the same algorithm, so it's correct for both.
+              const health = scoreDay(items!);
+              return (
+                <View style={styles.scoreRow}>
+                  <HealthScorePill
+                    score={health.score}
+                    label={health.label}
+                    size="md"
+                    isArabic={isArabic}
+                  />
+                  {health.factors.length > 0 && (
+                    <View style={styles.factorList}>
+                      {health.factors.slice(0, 3).map((f, i) => (
+                        <Text key={i} style={styles.factorText}>
+                          {f.delta > 0 ? "+ " : f.delta < 0 ? "− " : "· "}
+                          {isArabic ? f.message_ar : f.message_en}
                         </Text>
-                        {onEditPortion ? (
-                          <Ionicons
-                            name="create-outline"
-                            size={14}
-                            color={colors.dim}
-                            style={{ marginLeft: 6 }}
-                          />
+                      ))}
+                    </View>
+                  )}
+                </View>
+              );
+            })()}
+
+            <View style={styles.macroRow}>
+              <MacroPill
+                label={isArabic ? "بروتين" : "Protein"}
+                value={midProtein}
+                low={proteinSum.low}
+                high={proteinSum.high}
+                tint={colors.mint}
+              />
+              <MacroPill
+                label={isArabic ? "كارب" : "Carbs"}
+                value={midCarb}
+                low={carbSum.low}
+                high={carbSum.high}
+                tint={colors.gold}
+              />
+              <MacroPill
+                label={isArabic ? "دهون" : "Fat"}
+                value={midFat}
+                low={fatSum.low}
+                high={fatSum.high}
+                tint={colors.coral}
+              />
+            </View>
+
+            {multi ? (
+              <View style={styles.detailBlock}>
+                <Text style={styles.detailHead}>
+                  {(isArabic ? "عناصر" : "Items").toUpperCase()}
+                </Text>
+                {items!.map((it) => {
+                  const row = (
+                    <View style={styles.itemRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.itemName} numberOfLines={1}>
+                          {it.name}
+                        </Text>
+                        {it.portion_estimate ? (
+                          <Text style={styles.itemPortion}>
+                            {it.portion_estimate}
+                          </Text>
                         ) : null}
                       </View>
-                    );
-                    return onEditPortion ? (
-                      <Pressable
-                        key={it.id}
-                        onPress={() => handleEditPortion(it)}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          isArabic
-                            ? `عدّل حصة ${it.name}`
-                            : `Edit portion of ${it.name}`
-                        }
-                      >
-                        {row}
-                      </Pressable>
-                    ) : (
-                      <View key={it.id}>{row}</View>
-                    );
-                  })}
-                </View>
-              ) : null}
+                      <Text style={styles.itemKcal}>
+                        {Math.round((it.kcal_low + it.kcal_high) / 2)} kcal
+                      </Text>
+                      {onEditPortion ? (
+                        <Ionicons
+                          name="create-outline"
+                          size={14}
+                          color={colors.dim}
+                          style={{ marginLeft: 6 }}
+                        />
+                      ) : null}
+                    </View>
+                  );
+                  return onEditPortion ? (
+                    <Pressable
+                      key={it.id}
+                      onPress={() => handleEditPortion(it)}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isArabic
+                          ? `عدّل حصة ${it.name}`
+                          : `Edit portion of ${it.name}`
+                      }
+                    >
+                      {row}
+                    </Pressable>
+                  ) : (
+                    <View key={it.id}>{row}</View>
+                  );
+                })}
+              </View>
+            ) : null}
 
-              {fiberSum || sugarSum || sodiumSum || satFatSum ? (
-                <View style={styles.detailBlock}>
-                  <Text style={styles.detailHead}>
-                    {isArabic ? "تفاصيل إضافية" : "More detail"}
+            {fiberSum || sugarSum || sodiumSum || satFatSum ? (
+              <View style={styles.detailBlock}>
+                <Text style={styles.detailHead}>
+                  {isArabic ? "تفاصيل إضافية" : "More detail"}
+                </Text>
+                {fiberSum ? (
+                  <DetailRow
+                    label={isArabic ? "ألياف" : "Fiber"}
+                    value={`${Math.round((fiberSum.low + fiberSum.high) / 2)}g`}
+                  />
+                ) : null}
+                {sugarSum ? (
+                  <DetailRow
+                    label={isArabic ? "سكر" : "Sugar"}
+                    value={`${Math.round((sugarSum.low + sugarSum.high) / 2)}g`}
+                  />
+                ) : null}
+                {sodiumSum ? (
+                  <DetailRow
+                    label={isArabic ? "صوديوم" : "Sodium"}
+                    value={`${Math.round((sodiumSum.low + sodiumSum.high) / 2)}mg`}
+                  />
+                ) : null}
+                {satFatSum ? (
+                  <DetailRow
+                    label={isArabic ? "دهون مشبعة" : "Sat. fat"}
+                    value={`${Math.round((satFatSum.low + satFatSum.high) / 2)}g`}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+
+            <Pressable
+              style={styles.deleteBtn}
+              onPress={confirmDelete}
+              disabled={deleting}
+              accessibilityRole="button"
+            >
+              {deleting ? (
+                <ActivityIndicator color={colors.coral} />
+              ) : (
+                <>
+                  <Ionicons name="trash" size={16} color={colors.coral} />
+                  <Text style={styles.deleteText}>
+                    {multi
+                      ? isArabic
+                        ? `احذف الوجبة (${items!.length} عناصر)`
+                        : `Delete this meal (${items!.length} items)`
+                      : isArabic
+                        ? "احذف هذه الوجبة"
+                        : "Delete this meal"}
                   </Text>
-                  {fiberSum ? (
-                    <DetailRow
-                      label={isArabic ? "ألياف" : "Fiber"}
-                      value={`${Math.round((fiberSum.low + fiberSum.high) / 2)}g`}
-                    />
-                  ) : null}
-                  {sugarSum ? (
-                    <DetailRow
-                      label={isArabic ? "سكر" : "Sugar"}
-                      value={`${Math.round((sugarSum.low + sugarSum.high) / 2)}g`}
-                    />
-                  ) : null}
-                  {sodiumSum ? (
-                    <DetailRow
-                      label={isArabic ? "صوديوم" : "Sodium"}
-                      value={`${Math.round((sodiumSum.low + sodiumSum.high) / 2)}mg`}
-                    />
-                  ) : null}
-                  {satFatSum ? (
-                    <DetailRow
-                      label={isArabic ? "دهون مشبعة" : "Sat. fat"}
-                      value={`${Math.round((satFatSum.low + satFatSum.high) / 2)}g`}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-
-              <Pressable
-                style={styles.deleteBtn}
-                onPress={confirmDelete}
-                disabled={deleting}
-                accessibilityRole="button"
-              >
-                {deleting ? (
-                  <ActivityIndicator color={colors.coral} />
-                ) : (
-                  <>
-                    <Ionicons name="trash" size={16} color={colors.coral} />
-                    <Text style={styles.deleteText}>
-                      {multi
-                        ? isArabic
-                          ? `احذف الوجبة (${items!.length} عناصر)`
-                          : `Delete this meal (${items!.length} items)`
-                        : isArabic
-                          ? "احذف هذه الوجبة"
-                          : "Delete this meal"}
-                    </Text>
-                  </>
-                )}
-              </Pressable>
-            </ScrollView>
-          ) : null}
-        </View>
+                </>
+              )}
+            </Pressable>
+          </BottomSheetScrollView>
+        ) : null}
       </View>
-    </Modal>
+    </BottomSheetModal>
   );
 }
 
@@ -614,46 +624,27 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  // Container holds the backdrop (absolute, under) + the sheet
-  // (flex child, bottom-aligned). This separation is what makes
-  // the ScrollView inside the sheet scrollable — the old wrapping
-  // Pressable captured pan gestures before ScrollView could.
-  root: {
-    flex: 1,
-    justifyContent: "flex-end",
-    backgroundColor: "rgba(0,0,0,0.55)",
-  },
-  sheet: {
+  // Sheet surface: gorhom owns the rounded corners + slide animation
+  // via backgroundStyle. We just supply the color.
+  sheetBg: {
     backgroundColor: colors.bg,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    // Explicit height (not maxHeight) so the ScrollView inside has
-    // something concrete to flex: 1 into. The earlier `maxHeight`
-    // was just a cap — the sheet had no actual height, so a
-    // flex-1 ScrollView collapsed to 0 and the user saw only the
-    // dark backdrop.
-    height: "88%",
+  },
+  handleIndicator: {
+    backgroundColor: colors.line,
+    width: 40,
+    height: 4,
+  },
+  sheetInner: {
+    flex: 1,
   },
   content: {
     padding: spacing.lg,
     paddingBottom: spacing.xxl,
     gap: spacing.sm,
   },
-  grabber: {
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colors.line,
-  },
-  grabberHit: {
-    alignSelf: "center",
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    marginTop: 4,
-  },
   closeBtn: {
     position: "absolute",
-    top: spacing.md,
+    top: spacing.sm,
     right: spacing.md,
     width: 32,
     height: 32,

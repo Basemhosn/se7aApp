@@ -23,6 +23,8 @@ import {
   IBMPlexSansArabic_700Bold,
 } from "@expo-google-fonts/ibm-plex-sans-arabic";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { AuthProvider } from "@/auth/AuthContext";
 import { EntitlementProvider } from "@/lib/EntitlementContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -57,7 +59,12 @@ try {
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootLayout() {
-  const [loaded] = useFonts({
+  // Fonts load in the background; we no longer block render on them.
+  // RN's Text falls back to the system font for any fontFamily that
+  // isn't registered yet, then re-renders once the custom font resolves
+  // (web's font-display: swap pattern). First-install sees a brief
+  // style swap instead of a 500-1000ms white screen.
+  const [loaded, error] = useFonts({
     Manrope_700Bold,
     Manrope_800ExtraBold,
     InstrumentSans_400Regular,
@@ -90,28 +97,48 @@ function RootLayout() {
     return () => sub.remove();
   }, []);
 
+  // Hide the splash as soon as fonts resolve (loaded OR error — the
+  // error branch prevents a hung splash if a font download fails).
+  // Fallback timeout of 500ms unblocks first-install cold boot even
+  // if fonts are still fetching; user sees the app in system font
+  // for a moment rather than staring at a splash.
   useEffect(() => {
-    if (loaded) SplashScreen.hideAsync().catch(() => {});
-  }, [loaded]);
-
-  if (!loaded) return null;
+    const hide = () => SplashScreen.hideAsync().catch(() => {});
+    if (loaded || error) {
+      hide();
+      return;
+    }
+    const t = setTimeout(hide, 500);
+    return () => clearTimeout(t);
+  }, [loaded, error]);
 
   return (
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <EntitlementProvider>
-            <StatusBar style="light" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: "#0b0d0b" },
-                animation: "slide_from_right",
-              }}
-            />
-          </EntitlementProvider>
-        </AuthProvider>
-      </QueryClientProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <EntitlementProvider>
+              <BottomSheetModalProvider>
+                <StatusBar style="light" />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: "#0b0d0b" },
+                    // "default" gives the iOS-native slide with proper
+                    // direction awareness — forward slides in from right,
+                    // back slides out to right with the 1/3-speed parallax
+                    // on the previous screen. "slide_from_right" was a
+                    // JS-driven approximation that re-used the forward
+                    // animation on the back gesture.
+                    animation: "default",
+                    fullScreenGestureEnabled: true,
+                  }}
+                />
+              </BottomSheetModalProvider>
+            </EntitlementProvider>
+          </AuthProvider>
+        </QueryClientProvider>
+      </GestureHandlerRootView>
     </ErrorBoundary>
   );
 }

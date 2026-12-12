@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Btn } from "@/components/Btn";
 import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
 import { TrendChart } from "@/components/TrendChart";
@@ -25,6 +26,17 @@ import { AdherenceRing } from "@/components/AdherenceRing";
 import { api } from "@/lib/api";
 import { markDayDirty } from "@/lib/calendarCache";
 import { colors, font, radius, spacing } from "@/lib/theme";
+
+// Query keys for the Progress tab's 7 primary reads. Keyed by concern +
+// any dependent params; `load()` after a mutation (saveGoalWeight,
+// logWeight) invalidates these so the next render pulls fresh data.
+const QK_TREND = (days: number) => ["progress", "trend", days] as const;
+const QK_ADHERENCE = ["progress", "adherence", 7] as const;
+const QK_PRS = ["progress", "prs", "all"] as const;
+const QK_STREAK_PROGRESS = ["progress", "streak"] as const;
+const QK_PHOTOS = ["progress", "photos", 4] as const;
+const QK_MEASUREMENTS = ["progress", "measurements", 10] as const;
+const QK_PROJECTION = ["progress", "projection"] as const;
 
 /**
  * Progress tab (2026-09-07 revamp).
@@ -123,16 +135,9 @@ type SubTab = "body" | "nutrition" | "training";
 export default function Progress() {
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language === "ar";
+  const queryClient = useQueryClient();
   const [subTab, setSubTab] = useState<SubTab>("body");
-  const [trend, setTrend] = useState<TrendResponse | null>(null);
-  const [adherence, setAdherence] = useState<AdherenceResponse | null>(null);
-  const [prs, setPrs] = useState<PrsResponse | null>(null);
-  const [streak, setStreak] = useState<StreakResponse | null>(null);
-  const [photos, setPhotos] = useState<ProgressPhoto[]>([]);
-  const [measurements, setMeasurements] = useState<MeasurementsResponse | null>(null);
   const [days, setDays] = useState(30);
-  const [projection, setProjection] = useState<ProjectionResponse | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const [weight, setWeight] = useState("");
   const [bf, setBf] = useState("");
@@ -143,50 +148,104 @@ export default function Progress() {
   const [savingGoal, setSavingGoal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async (d: number) => {
-    setLoading(true);
-    try {
-      const tzOffsetMin = -new Date().getTimezoneOffset();
-      const [tr, adh, prRes, streakRes, photosRes, mRes, projRes] =
-        await Promise.all([
-          api<TrendResponse>(`/api/weight/trend?days=${d}`),
-          api<AdherenceResponse>("/api/progress/adherence?days=7").catch(
-            () => null
-          ),
-          api<PrsResponse>("/api/workouts/prs?period=all").catch(() => null),
-          api<StreakResponse>(
-            `/api/streaks?tz_offset_min=${tzOffsetMin}`
-          ).catch(() => null),
-          api<PhotosResponse>("/api/progress/photos?limit=4").catch(() => ({
-            photos: [] as ProgressPhoto[],
-            count: 0,
-          })),
-          api<MeasurementsResponse>("/api/measurements?limit=10").catch(
-            () => null
-          ),
-          api<ProjectionResponse>(
-            "/api/weight/projection?lookback_days=56&forward_days=90"
-          ).catch(() => null),
-        ]);
-      setTrend(tr);
-      setAdherence(adh);
-      setPrs(prRes);
-      setStreak(streakRes);
-      setPhotos(photosRes.photos);
-      setMeasurements(mRes);
-      setProjection(projRes);
-      if (projRes?.goal.weight_kg != null) {
-        setGoalWeightInput(String(projRes.goal.weight_kg));
-      }
-    } catch {
-      /* empty */
-    }
-    setLoading(false);
-  }, []);
+  // Trend (weight) — the only query where the key depends on `days`.
+  // Changing the range chip swaps keys, which triggers a new fetch
+  // but keeps the previous window cached for instant back-switching.
+  const { data: trend = null, isLoading: trendLoading } = useQuery({
+    queryKey: QK_TREND(days),
+    queryFn: () => api<TrendResponse>(`/api/weight/trend?days=${days}`),
+  });
 
+  const { data: adherence = null } = useQuery({
+    queryKey: QK_ADHERENCE,
+    queryFn: () =>
+      api<AdherenceResponse>("/api/progress/adherence?days=7").catch(
+        () => null
+      ),
+  });
+
+  const { data: prs = null } = useQuery({
+    queryKey: QK_PRS,
+    queryFn: () =>
+      api<PrsResponse>("/api/workouts/prs?period=all").catch(() => null),
+  });
+
+  const { data: streak = null } = useQuery({
+    queryKey: QK_STREAK_PROGRESS,
+    queryFn: () => {
+      const tzOffsetMin = -new Date().getTimezoneOffset();
+      return api<StreakResponse>(
+        `/api/streaks?tz_offset_min=${tzOffsetMin}`
+      ).catch(() => null);
+    },
+  });
+
+  const { data: photosResp } = useQuery({
+    queryKey: QK_PHOTOS,
+    queryFn: () =>
+      api<PhotosResponse>("/api/progress/photos?limit=4").catch(() => ({
+        photos: [] as ProgressPhoto[],
+        count: 0,
+      })),
+  });
+  const photos = photosResp?.photos ?? [];
+
+  const { data: measurements = null } = useQuery({
+    queryKey: QK_MEASUREMENTS,
+    queryFn: () =>
+      api<MeasurementsResponse>("/api/measurements?limit=10").catch(
+        () => null
+      ),
+  });
+
+  const { data: projection = null } = useQuery({
+    queryKey: QK_PROJECTION,
+    queryFn: () =>
+      api<ProjectionResponse>(
+        "/api/weight/projection?lookback_days=56&forward_days=90"
+      ).catch(() => null),
+  });
+
+  // Hydrate the goal-weight input whenever the projection resolves so
+  // the TextInput shows the user's saved goal (and updates after a
+  // successful mutation invalidates the projection query).
+  useEffect(() => {
+    if (projection?.goal.weight_kg != null) {
+      setGoalWeightInput(String(projection.goal.weight_kg));
+    }
+  }, [projection?.goal.weight_kg]);
+
+  // The screen's loading indicator mirrors the old "any primary read
+  // in flight" semantics. In practice trendLoading dominates since the
+  // others resolve from cache or fall through to null on error.
+  const loading = trendLoading;
+
+  // Facade for the old `load(d)` call sites (saveGoalWeight, logWeight,
+  // refresh, 365D trend side-effect). Invalidates all 7 queries so the
+  // next render pulls fresh data; React Query dedupes the refetches.
+  const load = useCallback(
+    async (_d: number) => {
+      void _d;
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["progress", "trend"] }),
+        queryClient.invalidateQueries({ queryKey: QK_ADHERENCE }),
+        queryClient.invalidateQueries({ queryKey: QK_PRS }),
+        queryClient.invalidateQueries({ queryKey: QK_STREAK_PROGRESS }),
+        queryClient.invalidateQueries({ queryKey: QK_PHOTOS }),
+        queryClient.invalidateQueries({ queryKey: QK_MEASUREMENTS }),
+        queryClient.invalidateQueries({ queryKey: QK_PROJECTION }),
+      ]);
+    },
+    [queryClient]
+  );
+
+  // Tab-focus refresh — tabs stay mounted, so useQuery's refetchOnMount
+  // doesn't fire on tab switch. We invalidate on focus to get the
+  // "data is fresh when you return to this tab" UX. Cached data
+  // renders immediately; the refetch happens in the background.
   useFocusEffect(
     useCallback(() => {
-      load(days);
+      void load(days);
     }, [days, load])
   );
 

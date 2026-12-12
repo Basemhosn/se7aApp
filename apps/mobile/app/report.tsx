@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useTranslation } from "react-i18next";
 import { Ionicons } from "@expo/vector-icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/BackButton";
 import { Btn } from "@/components/Btn";
@@ -22,6 +23,8 @@ import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
 import { fetchReportPriceString, purchaseReport } from "@/lib/rc";
 import { exportReportAsPdf } from "@/lib/reportPdf";
 import { colors, font, radius, spacing } from "@/lib/theme";
+
+const REPORT_QUERY_KEY = ["report", "current"] as const;
 
 /**
  * SE7A 90-Day Plan viewer.
@@ -219,26 +222,36 @@ function todayMondayFirst(): number {
 export default function ReportScreen() {
   const { t } = useTranslation();
   const { ent } = useEntitlement();
-  const [report, setReport] = useState<Report | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [generating, setGenerating] = useState(false);
   const [priceString, setPriceString] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("general");
 
-  const load = useCallback(async () => {
-    try {
+  const { data: report, isLoading: loading } = useQuery({
+    queryKey: REPORT_QUERY_KEY,
+    queryFn: async () => {
       const res = await api<{ report: Report | null }>("/api/reports/current");
-      setReport(res.report);
-    } catch {
-      /* silent — non-blocking */
-    }
-    setLoading(false);
-  }, []);
+      return res.report;
+    },
+  });
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Optimistic-update helpers — mirror the old setReport((prev) => ...)
+  // pattern but write through React Query's cache so other subscribers
+  // see the change too.
+  const setReport = useCallback(
+    (updater: (prev: Report | null) => Report | null) => {
+      queryClient.setQueryData<Report | null>(
+        REPORT_QUERY_KEY,
+        (prev) => updater(prev ?? null)
+      );
+    },
+    [queryClient]
+  );
+
+  const load = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: REPORT_QUERY_KEY });
+  }, [queryClient]);
 
   useEffect(() => {
     if (ent.is_pro) return;

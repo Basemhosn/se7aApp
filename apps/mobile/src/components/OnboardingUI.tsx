@@ -1,7 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
   Dimensions,
   FlatList,
   NativeScrollEvent,
@@ -12,6 +11,12 @@ import {
   Text,
   View,
 } from "react-native";
+import Animated, {
+  runOnJS,
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
@@ -343,7 +348,10 @@ export function RulerScrubber({
   const sidePad = screenW / 2;
   const listRef = useRef<FlatList<number> | null>(null);
   const suppress = useRef(false);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  // Shared value — read/written on the UI thread via the scroll handler,
+  // so scroll events don't cross the JS bridge. Replaces the old
+  // Animated.Value + addListener pattern that forced useNativeDriver:false.
+  const scrollX = useSharedValue(0);
   const [display, setDisplay] = useState<string>(value.toFixed(1));
   const lastEmitted = useRef(value);
 
@@ -362,30 +370,29 @@ export function RulerScrubber({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
-  // Live-update the big number as the user drags. State update is
-  // cheap (single string), but we throttle further via requestAnim
-  // to avoid unnecessary renders on high-Hz devices.
-  useEffect(() => {
-    let raf = 0;
-    let pending: string | null = null;
-    const id = scrollX.addListener(({ value: x }) => {
+  // Scroll handler runs on the UI thread — zero bridge crossings per
+  // scroll event. No raf/throttle needed; Reanimated's reaction batches
+  // naturally per frame.
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollX.value = event.contentOffset.x;
+    },
+  });
+
+  // Live-update the big number as the user drags. useAnimatedReaction
+  // observes the shared value on the UI thread, computes the display
+  // string, and hops back to JS only to call setDisplay.
+  useAnimatedReaction(
+    () => scrollX.value,
+    (x) => {
       const idx = Math.max(0, Math.min(tickCount - 1, Math.round(x / TICK_WIDTH)));
       const next = min + idx * step;
       const rounded = Math.round(next * 10) / 10;
       const s = rounded.toFixed(1);
-      pending = s;
-      if (!raf) {
-        raf = requestAnimationFrame(() => {
-          raf = 0;
-          if (pending !== null) setDisplay(pending);
-        });
-      }
-    });
-    return () => {
-      scrollX.removeListener(id);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [min, step, tickCount, scrollX]);
+      runOnJS(setDisplay)(s);
+    },
+    [min, step, tickCount]
+  );
 
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (suppress.current) return;
@@ -427,10 +434,7 @@ export function RulerScrubber({
           maxToRenderPerBatch={40}
           windowSize={5}
           removeClippedSubviews
-          onScroll={Animated.event(
-            [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-            { useNativeDriver: false }
-          )}
+          onScroll={scrollHandler}
           onMomentumScrollEnd={onScrollEnd}
           onScrollEndDrag={onScrollEnd}
           contentContainerStyle={{

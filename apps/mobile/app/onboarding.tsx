@@ -2233,13 +2233,16 @@ const styles = StyleSheet.create({
   },
   skipLink: {
     alignSelf: "center",
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.xs,
   },
   skipLinkText: {
-    fontFamily: font.body,
-    fontSize: 14,
-    color: colors.dim,
+    fontFamily: font.displayBold,
+    fontSize: 16,
+    color: colors.ink,
     textDecorationLine: "underline",
+    textDecorationColor: colors.ink,
   },
   warnCard: {
     borderWidth: 1,
