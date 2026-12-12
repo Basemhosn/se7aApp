@@ -130,10 +130,26 @@ function RootLayout() {
                     // on the previous screen. "slide_from_right" was a
                     // JS-driven approximation that re-used the forward
                     // animation on the back gesture.
+                    //
+                    // DO NOT re-enable fullScreenGestureEnabled: true.
+                    // Login is still in the nav back-stack under the
+                    // tabs (auth success router.pushes tabs on top of
+                    // login rather than replacing). A swipe on the
+                    // tabs root pops back to login — bug reported from
+                    // TestFlight 2026-12-13.
                     animation: "default",
-                    fullScreenGestureEnabled: true,
                   }}
-                />
+                >
+                  {/* Defense in depth against the same bug: even edge-
+                   *  swipe on the tabs root would pop to login. Disable
+                   *  the gesture ONLY on the tabs screen; detail screens
+                   *  pushed on top of tabs (settings, meal-plan, etc.)
+                   *  still allow swipe-back to the tabs. */}
+                  <Stack.Screen
+                    name="(tabs)"
+                    options={{ gestureEnabled: false }}
+                  />
+                </Stack>
               </BottomSheetModalProvider>
             </EntitlementProvider>
           </AuthProvider>
