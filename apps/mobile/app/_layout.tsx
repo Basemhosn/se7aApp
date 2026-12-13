@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as Linking from "expo-linking";
 import * as SplashScreen from "expo-splash-screen";
 import * as Sentry from "@sentry/react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFonts } from "expo-font";
 import {
   Manrope_700Bold,
@@ -28,6 +29,7 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { AuthProvider } from "@/auth/AuthContext";
 import { EntitlementProvider } from "@/lib/EntitlementContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { LogoIntroOverlay } from "@/components/LogoIntroOverlay";
 import { queryClient } from "@/lib/queryClient";
 import { hydrateLocaleFromStorage } from "@/lib/i18n";
 import { initAnalytics, track } from "@/lib/analytics";
@@ -58,6 +60,10 @@ try {
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// Versioned key so future redesigns of the intro can re-fire on
+// existing installs without colliding with the old record.
+const INTRO_SEEN_KEY = "se7a.intro_seen_v1";
+
 function RootLayout() {
   // Fonts load in the background; we no longer block render on them.
   // RN's Text falls back to the system font for any fontFamily that
@@ -75,6 +81,18 @@ function RootLayout() {
     IBMPlexSansArabic_500Medium,
     IBMPlexSansArabic_700Bold,
   });
+
+  // First-install intro check. `undefined` = still reading AsyncStorage
+  // (hold the splash, don't risk a flash of home-then-overlay);
+  // `true` = play the intro; `false` = skip straight to home. The
+  // async read happens at module mount so by the time fonts resolve
+  // this is usually already settled.
+  const [showIntro, setShowIntro] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    AsyncStorage.getItem(INTRO_SEEN_KEY)
+      .then((val) => setShowIntro(!val))
+      .catch(() => setShowIntro(false));
+  }, []);
 
   useEffect(() => {
     hydrateLocaleFromStorage();
@@ -97,20 +115,24 @@ function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  // Hide the splash as soon as fonts resolve (loaded OR error — the
-  // error branch prevents a hung splash if a font download fails).
-  // Fallback timeout of 500ms unblocks first-install cold boot even
-  // if fonts are still fetching; user sees the app in system font
-  // for a moment rather than staring at a splash.
+  // Hide the splash once BOTH fonts have settled AND we've decided
+  // whether to play the intro. Gating on the intro check avoids a
+  // one-frame flash of home before the overlay mounts — splash goes
+  // directly to overlay (or to home if the user has seen the intro
+  // already) with no intermediate state.
+  // Fallback: 500ms cap so a stuck AsyncStorage or a hung font fetch
+  // doesn't strand the user on the splash forever.
   useEffect(() => {
     const hide = () => SplashScreen.hideAsync().catch(() => {});
-    if (loaded || error) {
+    const fontsReady = loaded || error;
+    const introReady = showIntro !== undefined;
+    if (fontsReady && introReady) {
       hide();
       return;
     }
     const t = setTimeout(hide, 500);
     return () => clearTimeout(t);
-  }, [loaded, error]);
+  }, [loaded, error, showIntro]);
 
   return (
     <ErrorBoundary>
@@ -150,6 +172,21 @@ function RootLayout() {
                     options={{ gestureEnabled: false }}
                   />
                 </Stack>
+                {/* Logo intro — first install only. Rendered at the
+                 *  provider root so it floats above the tab bar and
+                 *  any navigation state. Component unmounts itself
+                 *  after the fade-out completes; onDone persists the
+                 *  flag so we never show it again on this device. */}
+                {showIntro ? (
+                  <LogoIntroOverlay
+                    onDone={() => {
+                      setShowIntro(false);
+                      AsyncStorage.setItem(INTRO_SEEN_KEY, "1").catch(
+                        () => {}
+                      );
+                    }}
+                  />
+                ) : null}
               </BottomSheetModalProvider>
             </EntitlementProvider>
           </AuthProvider>
