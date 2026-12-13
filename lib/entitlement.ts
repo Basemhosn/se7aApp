@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { getAdminClient } from "@/lib/supabase/server";
+import { getSubscriberProEntitlement } from "@/lib/rcApi";
 
 /**
  * Server-side Pro entitlement check.
@@ -53,6 +55,62 @@ export async function getEntitlement(
     .eq("user_id", userId)
     .maybeSingle();
 
+  // Fast path: Supabase already knows the user is Pro. Trust it and skip
+  // the RC round-trip.
+  if (data?.is_pro) {
+    return {
+      is_pro: true,
+      tier: (data.tier ?? "pro") as "free" | "pro",
+      status: (data.status ?? "active") as string,
+      product_id: data.rc_product_id ?? null,
+      expires_at: data.expires_at ?? null,
+      will_renew: !!data.will_renew,
+    };
+  }
+
+  // Fallback: Supabase says free. That might be true, OR we may be in
+  // the window between a fresh on-device purchase and the RC webhook
+  // landing in /api/rc/webhook (usually 2s-2min, occasionally longer).
+  // Ask RC directly before billing the user as free. Only runs for
+  // users who aren't already Pro in our table, so Pro users in steady
+  // state pay no latency cost.
+  const rcEnt = await getSubscriberProEntitlement(userId);
+  if (rcEnt) {
+    // Backfill our subscriptions row so future requests take the fast
+    // path above. Uses admin client (service role) so RLS doesn't
+    // block the write. Non-blocking — if the upsert fails for any
+    // reason, we still return Pro for this request; next request
+    // will hit RC again and retry the backfill.
+    try {
+      const admin = getAdminClient();
+      await admin.from("subscriptions").upsert(
+        {
+          user_id: userId,
+          tier: "pro",
+          status: "active",
+          rc_app_user_id: userId,
+          rc_product_id: rcEnt.productId,
+          expires_at: rcEnt.expiresAt,
+          will_renew: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
+    } catch {
+      /* best-effort backfill; next request retries */
+    }
+    return {
+      is_pro: true,
+      tier: "pro",
+      status: "active",
+      product_id: rcEnt.productId,
+      expires_at: rcEnt.expiresAt,
+      will_renew: true,
+    };
+  }
+
+  // Still no Pro — either Supabase had a stale "free" row, or the user
+  // genuinely isn't subscribed. Map through the Supabase row if present.
   if (!data) return FREE;
   return {
     is_pro: !!data.is_pro,

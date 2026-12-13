@@ -13,7 +13,7 @@ import {
   View,
 } from "react-native";
 import { router } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { api, ProRequiredError, streamTextPost } from "@/lib/api";
@@ -66,6 +66,12 @@ export default function Coach() {
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language === "ar";
   const { ent, loading: entLoading } = useEntitlement();
+  const insets = useSafeAreaInsets();
+  // Input bar sits above the floating pill tab bar. Pill geometry
+  // (bottomOffset + height) is ~safe-area-inset + 74, plus an 8pt
+  // breathing gap = inset + 82. Hardcoded rather than imported from
+  // FloatingTabBar so the two layouts stay independently reasoned.
+  const inputBarBottomInset = insets.bottom + 82;
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -276,7 +282,7 @@ export default function Coach() {
           {!!err && <Text style={styles.err}>{err}</Text>}
         </ScrollView>
 
-        <View style={styles.inputBar}>
+        <View style={[styles.inputBar, { paddingBottom: inputBarBottomInset }]}>
           <View style={[styles.inputPill, busy && { opacity: 0.6 }]}>
             <TextInput
               value={input}

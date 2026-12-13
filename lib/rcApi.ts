@@ -80,3 +80,72 @@ export async function grantPromotionalEntitlement(args: {
 
   return { ok: true, status: res.status, body: parsed };
 }
+
+/**
+ * Read a subscriber's active Pro entitlement directly from RC.
+ *
+ * Used as a fallback by lib/entitlement.getEntitlement when our own
+ * `subscriptions` table shows free — covers the window between a
+ * successful purchase on-device and RC's webhook landing in our
+ * `/api/rc/webhook` route, which can be anywhere from 2 seconds to a
+ * few minutes. Returns null when RC isn't configured, the subscriber
+ * is unknown, the API call failed, or no Pro entitlement is active.
+ * Never throws.
+ */
+export async function getSubscriberProEntitlement(
+  appUserId: string
+): Promise<{
+  productId: string | null;
+  expiresAt: string | null;
+} | null> {
+  const apiKey = process.env.RC_SECRET_API_KEY;
+  if (!apiKey) return null;
+
+  const url = `${RC_API_BASE}/subscribers/${encodeURIComponent(appUserId)}`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      // Bypass Next.js Data Cache — entitlement reads are per-request
+      // and should never be cached. We've been bitten by the Supabase
+      // cache for the same reason.
+      cache: "no-store",
+    });
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+
+  type RcEntitlement = {
+    product_identifier?: string | null;
+    expires_date?: string | null;
+  };
+  type RcSubscriberResponse = {
+    subscriber?: {
+      entitlements?: Record<string, RcEntitlement>;
+    };
+  };
+
+  let body: RcSubscriberResponse | null = null;
+  try {
+    body = (await res.json()) as RcSubscriberResponse;
+  } catch {
+    return null;
+  }
+
+  const ent = body?.subscriber?.entitlements?.[PRO_ENTITLEMENT_ID];
+  if (!ent) return null;
+
+  // Treat `expires_date === null` as an active non-expiring entitlement
+  // (lifetime / promotional without expiration). Otherwise require the
+  // expiry to be in the future.
+  if (ent.expires_date) {
+    const expires = new Date(ent.expires_date);
+    if (!(expires.getTime() > Date.now())) return null;
+  }
+
+  return {
+    productId: ent.product_identifier ?? null,
+    expiresAt: ent.expires_date ?? null,
+  };
+}
