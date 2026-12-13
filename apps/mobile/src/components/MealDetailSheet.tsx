@@ -340,6 +340,12 @@ export function MealDetailSheet({
       backgroundStyle={styles.sheetBg}
       handleIndicatorStyle={styles.handleIndicator}
       enablePanDownToClose
+      // v5 defaults this to true, which asks the sheet to measure its
+      // content to decide its height. Our sheetInner is flex:1 (no
+      // intrinsic height) so dynamic sizing collapses the sheet to 0
+      // and present() silently renders nothing. Force the snapPoints
+      // path so the sheet always opens at 88% of the screen.
+      enableDynamicSizing={false}
       keyboardBehavior="interactive"
     >
       <View style={styles.sheetInner}>
