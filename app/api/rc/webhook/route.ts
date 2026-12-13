@@ -121,7 +121,15 @@ export async function POST(request: Request) {
     : null;
   const stillFuture = expiresAt ? expiresAt > now : false;
 
-  const isKnownProProduct = productId ? PRO_PRODUCTS.has(productId) : false;
+  // Normalize the incoming product ID before comparing. RC's webhook
+  // can ship either the ASC "store identifier" (whatever case Apple
+  // has on file) or RC's normalized identifier. PRO_PRODUCTS is
+  // lowercase; without this normalization, a capital-S payload would
+  // fail the set lookup and the subscriber would be silently recorded
+  // as free despite Apple taking the payment.
+  const isKnownProProduct = productId
+    ? PRO_PRODUCTS.has(productId.toLowerCase())
+    : false;
 
   let tier: "free" | "pro" = "free";
   let status:
