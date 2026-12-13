@@ -34,6 +34,13 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        // Freeze inactive tabs so their effects/intervals don't eat
+        // frames while the user is on another tab. Each tab in SE7A
+        // owns its own network path (home → ledger + 7 side reads,
+        // progress → 7 useQuery hooks, coach → chat stream). Without
+        // this, a blurred tab keeps reacting to context updates and
+        // competing for the UI thread.
+        freezeOnBlur: true,
         tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.dim,
         tabBarStyle: {
