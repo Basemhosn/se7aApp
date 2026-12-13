@@ -4,7 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/AuthContext";
 import { useAutoAttachInvite } from "@/lib/useAutoAttachInvite";
-import { colors, font } from "@/lib/theme";
+import { FloatingTabBar } from "@/components/FloatingTabBar";
+import { colors } from "@/lib/theme";
 
 export default function TabsLayout() {
   const { user, loading } = useAuth();
@@ -32,6 +33,11 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      // Custom floating pill tab bar — all visual config lives in
+      // FloatingTabBar.tsx. The Tabs.Screen `tabBarIcon` options
+      // below are kept for accessibility/testing surfaces that may
+      // read them, but the pill bar hardcodes its own icon mapping.
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         // Freeze inactive tabs so their effects/intervals don't eat
@@ -43,16 +49,6 @@ export default function TabsLayout() {
         freezeOnBlur: true,
         tabBarActiveTintColor: colors.gold,
         tabBarInactiveTintColor: colors.dim,
-        tabBarStyle: {
-          backgroundColor: colors.bg,
-          borderTopColor: colors.line,
-          borderTopWidth: 1,
-        },
-        tabBarLabelStyle: {
-          fontFamily: font.mono,
-          fontSize: 10,
-          letterSpacing: 0.8,
-        },
       }}
     >
       <Tabs.Screen

@@ -130,7 +130,13 @@ const styles = StyleSheet.create({
   stack: {
     position: "absolute",
     right: spacing.lg,
-    bottom: spacing.xl,
+    // Cleared above the floating pill tab bar. Pill sits at
+    // ~safe-area-inset + 12pt from bottom with ~62pt height; FAB
+    // needs bottom > ~90pt to sit visibly above it with a gap.
+    // Value is fixed rather than computed from insets so the FAB
+    // position stays stable across devices (pill already handles
+    // its own safe-area adjustment internally).
+    bottom: 100,
     alignItems: "flex-end",
   },
   fab: {

@@ -483,6 +483,9 @@ const styles = StyleSheet.create({
   transcriptContent: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
+    // Extra bottom padding so the latest chat bubbles aren't hidden
+    // under the floating pill tab bar when the user is at the end.
+    paddingBottom: spacing.xxl * 2,
     gap: spacing.sm,
   },
   empty: {
