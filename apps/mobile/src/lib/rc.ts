@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import * as Sentry from "@sentry/react-native";
 import Purchases, {
   type CustomerInfo,
   type PurchasesOffering,
@@ -63,7 +64,15 @@ function apiKey(): string | null {
  */
 export function configureRc(appUserId: string | null) {
   const key = apiKey();
-  if (!key) return; // env not set — Simulator or preview build w/o keys
+  if (!key) {
+    Sentry.addBreadcrumb({
+      category: "rc",
+      level: "warning",
+      message: "configureRc skipped: no_api_key",
+      data: { platform: Platform.OS },
+    });
+    return; // env not set — Simulator or preview build w/o keys
+  }
   if (configured) {
     if (appUserId) {
       Purchases.logIn(appUserId).catch(() => {});
@@ -80,9 +89,16 @@ export function configureRc(appUserId: string | null) {
       appUserID: appUserId ?? undefined,
     });
     configured = true;
-  } catch {
+    Sentry.addBreadcrumb({
+      category: "rc",
+      level: "info",
+      message: "configureRc succeeded",
+      data: { platform: Platform.OS, hasAppUserId: !!appUserId },
+    });
+  } catch (e) {
     // Leave `configured` false so subsequent calls no-op; the paywall
     // will show its empty-offering state instead of crashing.
+    Sentry.captureException(e, { tags: { where: "rc.configureRc" } });
   }
 }
 
@@ -104,13 +120,46 @@ export async function resetRc() {
   }
 }
 
+export type FetchOfferingResult =
+  | { offering: PurchasesOffering; reason: null }
+  | { offering: null; reason: "no_api_key" | "no_current_offering" | string };
+
 export async function fetchOffering(): Promise<PurchasesOffering | null> {
-  if (!apiKey()) return null;
+  const res = await fetchOfferingWithReason();
+  return res.offering;
+}
+
+/**
+ * Same as fetchOffering but returns the failure reason too. Used by
+ * the paywall to show a concrete error line ("no current offering" vs
+ * "billing_unavailable") instead of the generic "unavailable" copy —
+ * so when subscriptions aren't loading we can tell whether it's the
+ * RC dashboard (no current tag) or the device (billing disabled).
+ */
+export async function fetchOfferingWithReason(): Promise<FetchOfferingResult> {
+  if (!apiKey()) return { offering: null, reason: "no_api_key" };
   try {
     const offerings = await Purchases.getOfferings();
-    return offerings.current ?? null;
-  } catch {
-    return null;
+    const current = offerings.current;
+    if (!current) {
+      // Capture a rich breadcrumb — "current is null but offerings may
+      // exist" is the single most common RC misconfig (offering not
+      // tagged Current). Record every key RC returned so the Sentry
+      // issue tells us whether products just aren't in any offering
+      // or whether the Current tag is missing.
+      const allKeys = Object.keys(offerings.all ?? {});
+      Sentry.captureMessage("rc.fetchOffering: no current offering", {
+        level: "warning",
+        tags: { where: "rc.fetchOffering" },
+        extra: { offering_keys: allKeys, has_any: allKeys.length > 0 },
+      });
+      return { offering: null, reason: "no_current_offering" };
+    }
+    return { offering: current, reason: null };
+  } catch (e) {
+    Sentry.captureException(e, { tags: { where: "rc.fetchOffering" } });
+    const msg = (e as { message?: string })?.message ?? "getOfferings_failed";
+    return { offering: null, reason: msg };
   }
 }
 

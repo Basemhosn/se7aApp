@@ -16,7 +16,7 @@ import { BackButton } from "@/components/BackButton";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { track } from "@/lib/analytics";
 import {
-  fetchOffering,
+  fetchOfferingWithReason,
   hasProEntitlement,
   purchasePackage,
   restorePurchases,
@@ -31,6 +31,7 @@ export default function Paywall() {
   const { feature } = useLocalSearchParams<{ feature?: string }>();
   const { optimisticProFromRc, refresh } = useEntitlement();
   const [offering, setOffering] = useState<PurchasesOffering | null>(null);
+  const [offeringReason, setOfferingReason] = useState<string | null>(null);
   const [selected, setSelected] = useState<PackageKey>("annual");
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
@@ -40,8 +41,9 @@ export default function Paywall() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const off = await fetchOffering();
-    setOffering(off);
+    const res = await fetchOfferingWithReason();
+    setOffering(res.offering);
+    setOfferingReason(res.reason);
     setLoading(false);
   }, []);
 
@@ -199,6 +201,11 @@ export default function Paywall() {
               ? "الاشتراك غير متاح حالياً — أعد المحاولة لاحقاً."
               : "Subscriptions aren't available right now — try again later."}
           </Text>
+          {offeringReason ? (
+            <Text style={styles.errDetail}>
+              {`reason: ${offeringReason}`}
+            </Text>
+          ) : null}
         </View>
       ) : (
         <>
@@ -674,6 +681,12 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   err: { color: colors.coral, fontFamily: font.body, fontSize: 13 },
+  errDetail: {
+    color: colors.dim,
+    fontFamily: font.mono,
+    fontSize: 11,
+    marginTop: spacing.xs,
+  },
   legal: {
     fontFamily: font.mono,
     fontSize: 10,
