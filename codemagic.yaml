@@ -87,6 +87,36 @@ workflows:
           xcode-project build-ipa \
             --workspace ios/SE7A.xcworkspace \
             --scheme SE7A
+      - name: Verify iOS 27 scene lifecycle adoption
+        # Reject any .ipa missing UIApplicationSceneManifest or the
+        # SceneDelegate class. Catches regressions if the plugin is
+        # dropped, SDK is upgraded, or app.config.js is edited wrong.
+        # Related: apps/mobile/plugins/withSceneLifecycle.js
+        script: |
+          set -euo pipefail
+          IPA=$(ls apps/mobile/build/ios/ipa/*.ipa | head -1)
+          echo "Validating: $IPA"
+          TMP=$(mktemp -d)
+          unzip -q "$IPA" -d "$TMP"
+          APP=$(ls "$TMP/Payload" | head -1)
+          PLIST="$TMP/Payload/$APP/Info.plist"
+          BIN="$TMP/Payload/$APP/$(basename "$APP" .app)"
+
+          DELEGATE=$(/usr/libexec/PlistBuddy \
+            -c "Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName" \
+            "$PLIST" 2>/dev/null || true)
+          if [ "$DELEGATE" != "SceneDelegate" ]; then
+            echo "FAIL: Info.plist missing UIApplicationSceneManifest SceneDelegate class"
+            echo "      iOS/iPadOS 27 will hard-crash this build at launch."
+            exit 1
+          fi
+
+          if ! strings -a "$BIN" | grep -qx "SceneDelegate"; then
+            echo "FAIL: SceneDelegate class not compiled into binary"
+            exit 1
+          fi
+
+          echo "OK: UIScene lifecycle adoption present"
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
