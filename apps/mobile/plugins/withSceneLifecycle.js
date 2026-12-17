@@ -2,6 +2,7 @@
 const {
   withInfoPlist,
   withAppDelegate,
+  withXcodeProject,
   IOSConfig,
 } = require("@expo/config-plugins");
 
@@ -84,6 +85,35 @@ function withSceneDelegate(config) {
   });
 }
 
+// The `xcode` package's pbxWriter serializes JS `undefined` as the
+// literal word `undefined` in the pbxproj unless `omitEmptyValues` is
+// set — which withBuildSourceFile does not do. The resulting
+// `explicitFileType = undefined;` is read by Xcode as an unrecognized
+// explicit file type, so it silently skips compiling the file. We
+// strip that field and flip includeInIndex back to 1 so the file
+// behaves like a hand-added AppDelegate.mm.
+function withFixSceneDelegateFileRef(config) {
+  return withXcodeProject(config, (cfg) => {
+    const refs =
+      cfg.modResults?.hash?.project?.objects?.PBXFileReference || {};
+    let patched = 0;
+    for (const ref of Object.values(refs)) {
+      if (
+        typeof ref === "object" &&
+        ref &&
+        typeof ref.path === "string" &&
+        ref.path.includes("SceneDelegate.m")
+      ) {
+        delete ref.explicitFileType;
+        ref.includeInIndex = 1;
+        patched++;
+      }
+    }
+    console.log(`[${MARKER}] patched ${patched} SceneDelegate PBXFileReference entries`);
+    return cfg;
+  });
+}
+
 function withAppDelegateSceneConfig(config) {
   return withAppDelegate(config, (cfg) => {
     let src = cfg.modResults.contents;
@@ -120,6 +150,11 @@ function withAppDelegateSceneConfig(config) {
 
 module.exports = function withSceneLifecycle(config) {
   config = withSceneManifest(config);
+  // Register the fix BEFORE withSceneDelegate — Expo composes
+  // withXcodeProject mods such that later-registered mods run first,
+  // so the fix needs to be registered first to run last (after
+  // withBuildSourceFile has added the file ref we need to patch).
+  config = withFixSceneDelegateFileRef(config);
   config = withSceneDelegate(config);
   config = withAppDelegateSceneConfig(config);
   return config;

@@ -111,33 +111,26 @@ workflows:
             exit 1
           fi
 
-          if ! strings -a "$BIN" | grep -q "SceneDelegate"; then
+          STRINGS_DUMP=$(mktemp)
+          strings -a "$BIN" > "$STRINGS_DUMP"
+          SCENE_COUNT=$(grep -c "SceneDelegate" "$STRINGS_DUMP" || true)
+          if [ "$SCENE_COUNT" -eq 0 ]; then
             echo "FAIL: SceneDelegate class not compiled into binary"
             echo "---- diagnostics ----"
-            echo "## Binary"
-            echo "Path: $BIN"
-            echo "Size: $(stat -f%z "$BIN" 2>/dev/null) bytes"
-            echo
-            echo "## All 'Delegate' strings in binary"
-            strings -a "$BIN" | grep -i delegate | head -40 || echo "(none)"
-            echo
-            echo "## Prebuilt ios/SE7A dir contents"
-            ls -la apps/mobile/ios/SE7A/ 2>/dev/null || echo "(not preserved)"
-            echo
-            echo "## AppDelegate.mm - scene config method present?"
+            echo "## Binary: $BIN ($(stat -f%z "$BIN" 2>/dev/null) bytes)"
+            echo "## SceneDelegate string occurrences in binary: $SCENE_COUNT"
+            echo "## AppDelegate.mm - scene config method present? (expect 1)"
             grep -c "configurationForConnectingSceneSession" apps/mobile/ios/SE7A/AppDelegate.mm 2>/dev/null || echo "(file missing)"
-            echo
             echo "## SceneDelegate.m - first 10 lines"
             head -10 apps/mobile/ios/SE7A/SceneDelegate.m 2>/dev/null || echo "(file missing)"
-            echo
-            echo "## project.pbxproj - all SceneDelegate refs"
-            grep "SceneDelegate" apps/mobile/ios/SE7A.xcodeproj/project.pbxproj 2>/dev/null | head -10 || echo "(no refs — Xcode project mod never ran)"
-            echo
-            echo "## project.pbxproj - Sources build phase content"
-            awk '/Begin PBXSourcesBuildPhase/,/End PBXSourcesBuildPhase/' apps/mobile/ios/SE7A.xcodeproj/project.pbxproj 2>/dev/null | head -30
+            echo "## project.pbxproj - SceneDelegate refs"
+            grep "SceneDelegate" apps/mobile/ios/SE7A.xcodeproj/project.pbxproj 2>/dev/null || echo "(no refs)"
+            echo "## project.pbxproj - Sources build phase"
+            awk '/Begin PBXSourcesBuildPhase/,/End PBXSourcesBuildPhase/' apps/mobile/ios/SE7A.xcodeproj/project.pbxproj 2>/dev/null
             echo "---- end diagnostics ----"
             exit 1
           fi
+          echo "SceneDelegate string occurrences in binary: $SCENE_COUNT"
 
           echo "OK: UIScene lifecycle adoption present"
     artifacts:
