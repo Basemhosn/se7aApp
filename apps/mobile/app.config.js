@@ -28,6 +28,8 @@ export default ({ config }) => {
     ]);
   }
 
+  plugins.push("./plugins/withSceneLifecycle");
+
   return {
     ...config,
     plugins,
