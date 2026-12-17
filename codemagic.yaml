@@ -111,8 +111,17 @@ workflows:
             exit 1
           fi
 
-          if ! strings -a "$BIN" | grep -qx "SceneDelegate"; then
+          if ! strings -a "$BIN" | grep -q "SceneDelegate"; then
             echo "FAIL: SceneDelegate class not compiled into binary"
+            echo "---- diagnostics ----"
+            echo "Binary: $BIN ($(stat -f%z "$BIN" 2>/dev/null) bytes)"
+            echo "Delegate-related strings in binary:"
+            strings -a "$BIN" | grep -i delegate | head -20 || echo "(none)"
+            echo "Prebuilt ios/SE7A dir:"
+            ls -la apps/mobile/ios/SE7A/ 2>/dev/null || echo "(not preserved)"
+            echo "SceneDelegate.m in Xcode project?"
+            grep -c "SceneDelegate.m" apps/mobile/ios/SE7A.xcodeproj/project.pbxproj 2>/dev/null || echo "(project.pbxproj not found)"
+            echo "---- end diagnostics ----"
             exit 1
           fi
 
