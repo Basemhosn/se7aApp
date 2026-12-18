@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { Redis } from "@upstash/redis";
+import { getRouteClient } from "@/lib/supabase/server";
+import { checkFoodLimits, rateLimitedResponse } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 
@@ -31,6 +33,18 @@ const HIT_TTL_SEC = 30 * 24 * 3600;
 const MISS_TTL_SEC = 24 * 3600;
 
 export async function GET(request: Request) {
+  // Auth gate — this proxy has a paid Redis cache + hits upstream
+  // and must not be open to anonymous scrapers.
+  const supabase = getRouteClient(request);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  const rl = await checkFoodLimits(user.id);
+  if (!rl.ok) return rateLimitedResponse(rl);
+
   const { searchParams } = new URL(request.url);
   const raw = (searchParams.get("q") ?? "").trim();
   if (!raw || raw.length > 120) {
