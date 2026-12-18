@@ -1,5 +1,6 @@
 import { getAdminClient } from "@/lib/supabase/server";
 import { exchangeCode, fetchPersonalInfo } from "@/lib/oura";
+import { escapeHtml } from "@/lib/html";
 
 export const runtime = "nodejs";
 
@@ -84,7 +85,7 @@ function closingPage(ok: boolean, message?: string): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${title}</title>
+    <title>${escapeHtml(title)}</title>
     <style>
       body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0b0d0b; color: #eef2e9; font-family: -apple-system, BlinkMacSystemFont, Inter, sans-serif; padding: 24px; }
       h1 { color: #f6b73c; font-size: 22px; margin: 0 0 8px; text-align: center; }
@@ -96,9 +97,9 @@ function closingPage(ok: boolean, message?: string): string {
     </script>
   </head>
   <body>
-    <h1>${title}</h1>
-    <p>${detail}</p>
-    <a href="${deepLink}">Return to SE7A</a>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(detail)}</p>
+    <a href="${escapeHtml(deepLink)}">Return to SE7A</a>
   </body>
 </html>`;
 }

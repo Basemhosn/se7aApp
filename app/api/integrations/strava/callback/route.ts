@@ -1,5 +1,6 @@
 import { getAdminClient } from "@/lib/supabase/server";
 import { exchangeCode } from "@/lib/strava";
+import { escapeHtml } from "@/lib/html";
 
 export const runtime = "nodejs";
 
@@ -97,7 +98,7 @@ function closingPage(ok: boolean, message?: string): string {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${title}</title>
+    <title>${escapeHtml(title)}</title>
     <style>
       body {
         margin: 0;
@@ -120,9 +121,9 @@ function closingPage(ok: boolean, message?: string): string {
     </script>
   </head>
   <body>
-    <h1>${title}</h1>
-    <p>${detail}</p>
-    <a href="${deepLink}">Return to SE7A</a>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(detail)}</p>
+    <a href="${escapeHtml(deepLink)}">Return to SE7A</a>
   </body>
 </html>`;
 }
