@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
@@ -29,6 +30,12 @@ interface Action {
 export function QuickLogFab({ actions }: { actions: Action[] }) {
   const [open, setOpen] = useState(false);
   const [anim] = useState(new Animated.Value(0));
+  const insets = useSafeAreaInsets();
+
+  // Pill tab bar sits at Math.max(insets.bottom, 8) + 4 with ~68pt
+  // height. FAB clears that plus a 16pt breathing gap so the X button
+  // never bleeds into the pill.
+  const bottomOffset = Math.max(insets.bottom, 8) + 4 + 68 + 16;
 
   const toggle = () => {
     const next = !open;
@@ -52,7 +59,7 @@ export function QuickLogFab({ actions }: { actions: Action[] }) {
           accessibilityRole="button"
         />
       )}
-      <View style={styles.stack} pointerEvents="box-none">
+      <View style={[styles.stack, { bottom: bottomOffset }]} pointerEvents="box-none">
         {actions.map((a, i) => {
           const translateY = anim.interpolate({
             inputRange: [0, 1],
@@ -130,13 +137,8 @@ const styles = StyleSheet.create({
   stack: {
     position: "absolute",
     right: spacing.lg,
-    // Cleared above the floating pill tab bar. Pill sits at
-    // ~safe-area-inset + 12pt from bottom with ~62pt height; FAB
-    // needs bottom > ~90pt to sit visibly above it with a gap.
-    // Value is fixed rather than computed from insets so the FAB
-    // position stays stable across devices (pill already handles
-    // its own safe-area adjustment internally).
-    bottom: 100,
+    // `bottom` is set inline from safe-area insets so the FAB tracks
+    // the pill tab bar across devices (home-indicator vs legacy).
     alignItems: "flex-end",
   },
   fab: {
