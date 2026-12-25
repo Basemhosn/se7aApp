@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import * as Sentry from "@sentry/react-native";
 import { supabase } from "@/lib/supabase";
 import { identify, resetAnalytics } from "@/lib/analytics";
 
@@ -50,12 +51,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // to the first user (or anonymous after reset). Now re-identifies on
   // every session change and resets when the user signs out so
   // post-logout events don't leak into the prior profile.
+  // Same for Sentry — without setUser, every production crash lands
+  // in Sentry with no way to say which user hit it.
   useEffect(() => {
     const uid = session?.user?.id;
     if (uid) {
       identify(uid);
+      Sentry.setUser({ id: uid });
     } else {
       resetAnalytics();
+      Sentry.setUser(null);
     }
   }, [session?.user?.id]);
 
