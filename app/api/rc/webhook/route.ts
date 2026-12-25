@@ -78,7 +78,12 @@ export async function POST(request: Request) {
 
   const admin = getAdminClient();
 
-  // Idempotency: skip if we've already processed this event.id
+  // Idempotency: skip if we've already processed this event.id. The
+  // event row is inserted AFTER successful processing (see below) —
+  // this guarantees that a mid-flight failure in the subscription
+  // upsert leaves the event un-idempotent so RC's retry re-runs the
+  // grant instead of silently returning duplicate:true to a user
+  // whose Pro flag was never actually set.
   const { data: existing } = await admin
     .from("rc_webhook_events")
     .select("event_id")
@@ -89,14 +94,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, duplicate: true });
   }
 
-  await admin.from("rc_webhook_events").insert({
-    event_id: event.id,
-    event_type: event.type,
-    app_user_id: event.app_user_id ?? null,
-    payload: body,
-  });
-
   if (event.type === "TEST") {
+    await markEventProcessed(admin, event, body);
     return NextResponse.json({ ok: true, test: true });
   }
 
@@ -186,15 +185,18 @@ export async function POST(request: Request) {
 
     case "NON_RENEWING_PURCHASE":
       // Not applicable to auto-renewables; keep row as-is if present.
+      await markEventProcessed(admin, event, body);
       return NextResponse.json({ ok: true, ignored: event.type });
 
     case "TRANSFER":
       // The subscription moved to a different app_user_id. Best handled by
       // recomputing from the RC REST API; for now we simply record the
       // event and expect a follow-up RENEWAL/INITIAL_PURCHASE to arrive.
+      await markEventProcessed(admin, event, body);
       return NextResponse.json({ ok: true, note: "transfer_logged" });
 
     default:
+      await markEventProcessed(admin, event, body);
       return NextResponse.json({ ok: true, ignored: event.type });
   }
 
@@ -219,6 +221,8 @@ export async function POST(request: Request) {
     .upsert(upsertRow, { onConflict: "user_id" });
 
   if (upErr) {
+    // Deliberately do NOT insert the event row — RC's retry will
+    // re-run this path with the same event.id and succeed next time.
     return NextResponse.json(
       { error: "persist_failed", details: upErr.message },
       { status: 500 }
@@ -237,6 +241,11 @@ export async function POST(request: Request) {
     status === "active"
       ? await maybeGrantReferralReward(admin, userId)
       : null;
+
+  // Mark the event processed AFTER subscription upsert + referral grant
+  // succeed. If this insert itself fails, RC retries and the subscription
+  // upsert reruns idempotently (same user_id, onConflict) — no harm.
+  await markEventProcessed(admin, event, body);
 
   return NextResponse.json({
     ok: true,
@@ -259,6 +268,26 @@ export async function POST(request: Request) {
  *
  * Never throws — a referral failure must not fail the purchase path.
  */
+/**
+ * Insert into rc_webhook_events to mark an event.id as fully processed.
+ * Called at the END of each successful code path so that if any earlier
+ * step fails (subscription upsert, referral grant), RC's retry will
+ * re-run the processing instead of being short-circuited by the
+ * idempotency check at the top of POST.
+ */
+async function markEventProcessed(
+  admin: ReturnType<typeof getAdminClient>,
+  event: RcEvent,
+  body: unknown
+): Promise<void> {
+  await admin.from("rc_webhook_events").insert({
+    event_id: event.id,
+    event_type: event.type,
+    app_user_id: event.app_user_id ?? null,
+    payload: body,
+  });
+}
+
 async function maybeGrantReferralReward(
   admin: ReturnType<typeof getAdminClient>,
   purchaserUserId: string
