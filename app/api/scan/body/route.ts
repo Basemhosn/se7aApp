@@ -49,28 +49,10 @@ export async function POST(request: Request) {
   }
 
   // Body scan: 1 free per lifetime for free users, unlimited for Pro.
+  // The free-tier check happens atomically via claim_free_body_scan
+  // after the input is validated, so we keep the entitlement lookup
+  // here only to inform the rate-limiter.
   const ent = await getEntitlement(supabase, user.id);
-  if (!ent.is_pro) {
-    const { count } = await supabase
-      .from("scans")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("kind", "body");
-    const used = count ?? 0;
-    if (used >= 1) {
-      return NextResponse.json(
-        {
-          error: "pro_required",
-          details:
-            "You've used your free body-composition scan. Upgrade to Pro for unlimited scans.",
-          feature: "body_scan",
-          current_tier: ent.tier,
-          free_used: used,
-        },
-        { status: 402 }
-      );
-    }
-  }
 
   const rl = await checkScanLimits(user.id, { isPro: ent.is_pro });
   if (!rl.ok) return rateLimitedResponse(rl);
@@ -120,20 +102,56 @@ export async function POST(request: Request) {
 
   // Insert the row FIRST so the client has a scan_id to poll against.
   // Privacy: image_path stays null; the buffer stays in memory only.
-  const { error: insertErr } = await supabase.from("scans").insert({
-    id: scanId,
-    user_id: user.id,
-    kind: "body",
-    image_path: null,
-    model: MODEL_IDS.body_default,
-    prompt_version: PROMPT_VERSION.body,
-    status: "queued",
-  });
-  if (insertErr) {
-    return NextResponse.json(
-      { error: "persist_failed", details: insertErr.message },
-      { status: 500 }
+  //
+  // Free users go through claim_free_body_scan (a SECURITY DEFINER
+  // function that serializes count+insert under a per-user advisory
+  // lock) so two parallel requests can't both claim the one free
+  // scan. Pro users do a regular insert because they have no cap.
+  if (!ent.is_pro) {
+    const { data: claimed, error: claimErr } = await supabase.rpc(
+      "claim_free_body_scan",
+      {
+        p_user_id: user.id,
+        p_scan_id: scanId,
+        p_model: MODEL_IDS.body_default,
+        p_prompt_version: PROMPT_VERSION.body,
+      }
     );
+    if (claimErr) {
+      return NextResponse.json(
+        { error: "persist_failed", details: claimErr.message },
+        { status: 500 }
+      );
+    }
+    if (claimed !== true) {
+      return NextResponse.json(
+        {
+          error: "pro_required",
+          details:
+            "You've used your free body-composition scan. Upgrade to Pro for unlimited scans.",
+          feature: "body_scan",
+          current_tier: ent.tier,
+          free_used: 1,
+        },
+        { status: 402 }
+      );
+    }
+  } else {
+    const { error: insertErr } = await supabase.from("scans").insert({
+      id: scanId,
+      user_id: user.id,
+      kind: "body",
+      image_path: null,
+      model: MODEL_IDS.body_default,
+      prompt_version: PROMPT_VERSION.body,
+      status: "queued",
+    });
+    if (insertErr) {
+      return NextResponse.json(
+        { error: "persist_failed", details: insertErr.message },
+        { status: 500 }
+      );
+    }
   }
 
   const locale = localeFromRequest(request);
