@@ -54,6 +54,28 @@ try {
     enableNative: true,
     enabled: !!process.env.EXPO_PUBLIC_SENTRY_DSN,
   });
+
+  // Belt-and-braces catch for any JS error that slips past the RN
+  // Sentry integration (e.g. background effects that fire before the
+  // SDK fully initializes, or edge-case promise rejections in
+  // detached async tasks). The Sentry SDK does patch ErrorUtils and
+  // Promise on its own, but chaining our own handler ensures the
+  // existing one is preserved — the previous default just logs to
+  // console in production, losing the breadcrumb entirely.
+  type GlobalWithErrorUtils = typeof globalThis & {
+    ErrorUtils?: {
+      getGlobalHandler?: () => ((e: unknown, isFatal?: boolean) => void) | undefined;
+      setGlobalHandler?: (handler: (e: unknown, isFatal?: boolean) => void) => void;
+    };
+  };
+  const g = globalThis as GlobalWithErrorUtils;
+  const defaultHandler = g.ErrorUtils?.getGlobalHandler?.();
+  g.ErrorUtils?.setGlobalHandler?.((error, isFatal) => {
+    Sentry.captureException(error, {
+      tags: { source: "global_handler", is_fatal: String(!!isFatal) },
+    });
+    defaultHandler?.(error, isFatal);
+  });
 } catch {
   /* leave Sentry disabled rather than crash on launch */
 }
