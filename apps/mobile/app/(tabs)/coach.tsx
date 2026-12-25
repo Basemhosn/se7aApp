@@ -67,11 +67,13 @@ export default function Coach() {
   const isArabic = i18n.language === "ar";
   const { ent, loading: entLoading } = useEntitlement();
   const insets = useSafeAreaInsets();
-  // Input bar sits above the floating pill tab bar. Pill geometry
-  // (bottomOffset + height) is ~safe-area-inset + 74, plus an 8pt
-  // breathing gap = inset + 82. Hardcoded rather than imported from
-  // FloatingTabBar so the two layouts stay independently reasoned.
-  const inputBarBottomInset = insets.bottom + 82;
+  // Input bar sits above the floating pill tab bar. Pill geometry:
+  //   bottom: Math.max(insets.bottom, 8) + 4
+  //   height: ~68pt (paddingVertical 8 × 2 + icon slot 44 + item
+  //                  paddingVertical 4 × 2)
+  // Input clears pill top with a 16pt breathing gap. Matches the
+  // QuickLogFab math so the two floating UI elements stay aligned.
+  const inputBarBottomInset = Math.max(insets.bottom, 8) + 4 + 68 + 16;
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
