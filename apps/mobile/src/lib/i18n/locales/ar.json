@@ -52,6 +52,13 @@
     "resync_auth_failed_body": "افتح إعدادات iOS ← الخصوصية ← الصحة ← SE7A وفعّل الفئات التي يقرأها SE7A.",
     "resync_unsupported_title": "غير مدعوم على هذا الجهاز",
     "resync_unsupported_body": "تتوفر Apple Health على iPhone و iPad فقط.",
+    "sleep_card": {
+      "kicker": "الليلة الماضية",
+      "last_night": "المدة",
+      "score": "درجة النوم",
+      "seven_day_avg": "متوسط 7 أيام",
+      "source": "من {{source}}"
+    },
     "remaining_today": "المتبقي اليوم",
     "lift_day_remaining": "يوم تمرين · المتبقي",
     "rest_day_remaining": "يوم راحة · المتبقي",

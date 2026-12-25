@@ -28,6 +28,7 @@ import { OnboardingChecklist } from "@/components/OnboardingChecklist";
 import { HealthScorePill } from "@/components/HealthScorePill";
 import { scoreDay } from "@/lib/healthScore";
 import { QuickLogFab } from "@/components/QuickLogFab";
+import { SleepCard } from "@/components/SleepCard";
 import { api } from "@/lib/api";
 import {
   clearOptimisticLogItems,
@@ -813,6 +814,22 @@ export default function Home() {
 
         {isToday && pendingScans.length > 0 ? (
           <PendingScansSection scans={pendingScans} t={t} />
+        ) : null}
+
+        {isToday && sleep ? (
+          <SleepCard
+            lastNight={
+              sleep.last_night
+                ? {
+                    duration_minutes: sleep.last_night.duration_minutes,
+                    sleep_score: sleep.last_night.sleep_score,
+                    hrv_ms: sleep.last_night.hrv_ms,
+                    source: sleep.last_night.source,
+                  }
+                : null
+            }
+            sevenDay={sleep.seven_day}
+          />
         ) : null}
 
         <MealsList

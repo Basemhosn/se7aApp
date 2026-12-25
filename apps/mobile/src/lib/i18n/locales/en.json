@@ -52,6 +52,13 @@
     "resync_auth_failed_body": "Open iOS Settings → Privacy → Health → SE7A and enable the categories SE7A should read.",
     "resync_unsupported_title": "Not supported on this device",
     "resync_unsupported_body": "Apple Health is only available on iPhone and iPad.",
+    "sleep_card": {
+      "kicker": "LAST NIGHT",
+      "last_night": "DURATION",
+      "score": "SLEEP SCORE",
+      "seven_day_avg": "7-DAY AVG",
+      "source": "from {{source}}"
+    },
     "remaining_today": "REMAINING TODAY",
     "lift_day_remaining": "LIFT DAY · REMAINING",
     "rest_day_remaining": "REST DAY · REMAINING",

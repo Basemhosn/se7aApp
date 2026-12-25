@@ -135,18 +135,40 @@ export default function ConnectionsScreen() {
         const res = await api<{
           inserted?: number;
           workouts_inserted?: number;
+          sleep_upserted?: number;
+          recovery_upserted?: number;
           error?: string;
         }>(`/api/integrations/${provider}/sync`, { method: "POST" });
         await refreshIntegrations();
         if (res.error) {
           Alert.alert(isArabic ? "خطأ" : "Sync error", res.error);
         } else {
-          const count = res.inserted ?? res.workouts_inserted ?? 0;
+          const workouts = res.inserted ?? res.workouts_inserted ?? 0;
+          const sleep = res.sleep_upserted ?? 0;
+          const recovery = res.recovery_upserted ?? 0;
+          // Report each category so the user can see sleep / recovery
+          // actually came through — Strava only returns workouts.
+          const parts: string[] = [];
+          if (isArabic) {
+            parts.push(`${workouts} تمرين`);
+            if (sleep > 0) parts.push(`${sleep} جلسة نوم`);
+            if (recovery > 0) parts.push(`${recovery} درجة تعافٍ`);
+          } else {
+            parts.push(
+              `${workouts} workout${workouts === 1 ? "" : "s"}`
+            );
+            if (sleep > 0)
+              parts.push(`${sleep} sleep session${sleep === 1 ? "" : "s"}`);
+            if (recovery > 0)
+              parts.push(
+                `${recovery} recovery score${recovery === 1 ? "" : "s"}`
+              );
+          }
           Alert.alert(
             isArabic ? "تم" : "Synced",
             isArabic
-              ? `تم استيراد ${count} نشاط.`
-              : `Imported ${count} activit${count === 1 ? "y" : "ies"}.`
+              ? `تم استيراد ${parts.join("، ")}.`
+              : `Imported ${parts.join(", ")}.`
           );
         }
       } catch (e) {
