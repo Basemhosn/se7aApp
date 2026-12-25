@@ -781,14 +781,26 @@ export default function Home() {
               onResyncHealth: () => {
                 if (!user?.id) return;
                 void (async () => {
-                  try {
-                    await syncHealthNow(user.id, {
-                      force: true,
-                      resyncHistory: true,
-                    });
-                    void load();
-                  } catch {
-                    /* silent — syncHealthNow already swallows */
+                  const res = await syncHealthNow(user.id, {
+                    force: true,
+                    resyncHistory: true,
+                  });
+                  void load();
+                  if (res.ok) {
+                    Alert.alert(
+                      t("home.resync_success_title"),
+                      t("home.resync_success_body")
+                    );
+                  } else if (res.reason === "auth_failed") {
+                    Alert.alert(
+                      t("home.resync_auth_failed_title"),
+                      t("home.resync_auth_failed_body")
+                    );
+                  } else if (res.reason === "unsupported_platform") {
+                    Alert.alert(
+                      t("home.resync_unsupported_title"),
+                      t("home.resync_unsupported_body")
+                    );
                   }
                 })();
               },

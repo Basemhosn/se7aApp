@@ -46,6 +46,12 @@
     }
   },
   "home": {
+    "resync_success_title": "Apple Health synced",
+    "resync_success_body": "Latest weight, steps, workouts, and sleep pulled in.",
+    "resync_auth_failed_title": "Health access needed",
+    "resync_auth_failed_body": "Open iOS Settings → Privacy → Health → SE7A and enable the categories SE7A should read.",
+    "resync_unsupported_title": "Not supported on this device",
+    "resync_unsupported_body": "Apple Health is only available on iPhone and iPad.",
     "remaining_today": "REMAINING TODAY",
     "lift_day_remaining": "LIFT DAY · REMAINING",
     "rest_day_remaining": "REST DAY · REMAINING",

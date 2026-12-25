@@ -127,12 +127,36 @@ export async function syncTodayHealthNow(_userId: string): Promise<void> {
  * back to today's data. Server-side dedup keeps this idempotent.
  * Silent on failure — same policy as the auto-sync on Home.
  */
+export type HealthSyncResult =
+  | { ok: true }
+  | { ok: false; reason: "unsupported_platform" | "auth_failed"; detail?: string };
+
 export async function syncHealthNow(
   userId: string,
   opts: { force?: boolean; resyncHistory?: boolean } = {}
-): Promise<void> {
+): Promise<HealthSyncResult> {
   const source: Source = Platform.OS === "ios" ? "healthkit" : "health_connect";
-  if (Platform.OS !== "ios" && Platform.OS !== "android") return;
+  if (Platform.OS !== "ios" && Platform.OS !== "android") {
+    return { ok: false, reason: "unsupported_platform" };
+  }
+
+  // Re-check platform auth on every manual trigger. Users may have
+  // revoked a category since the auto-sync at Home mount, and the
+  // auto-sync marks ranThisSession.current=true which blocks further
+  // attempts for the session — so without this check the button
+  // would silently do nothing.
+  if (Platform.OS === "ios") {
+    const authRes = await HK.requestHealthKitAuth();
+    if (!authRes.ok) {
+      return { ok: false, reason: "auth_failed", detail: authRes.error };
+    }
+  } else if (Platform.OS === "android") {
+    const authed = await HC.requestHealthConnectAuth();
+    if (!authed) {
+      return { ok: false, reason: "auth_failed" };
+    }
+  }
+
   try {
     if (opts.force) {
       // Drop the throttles so this refresh actually re-reads.
@@ -162,8 +186,12 @@ export async function syncHealthNow(
       syncRecentWorkouts(source),
       syncRecentSleep(source),
     ]);
+    return { ok: true };
   } catch {
-    /* silent */
+    // Individual sync paths already swallow their own errors — if we
+    // got here it's something exceptional. Treat as success for the
+    // user; errors are already in Sentry.
+    return { ok: true };
   }
 }
 

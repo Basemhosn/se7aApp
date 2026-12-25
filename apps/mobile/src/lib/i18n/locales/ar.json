@@ -46,6 +46,12 @@
     }
   },
   "home": {
+    "resync_success_title": "تمت مزامنة Apple Health",
+    "resync_success_body": "تم سحب أحدث بيانات الوزن والخطوات والتمارين والنوم.",
+    "resync_auth_failed_title": "الصلاحية مطلوبة",
+    "resync_auth_failed_body": "افتح إعدادات iOS ← الخصوصية ← الصحة ← SE7A وفعّل الفئات التي يقرأها SE7A.",
+    "resync_unsupported_title": "غير مدعوم على هذا الجهاز",
+    "resync_unsupported_body": "تتوفر Apple Health على iPhone و iPad فقط.",
     "remaining_today": "المتبقي اليوم",
     "lift_day_remaining": "يوم تمرين · المتبقي",
     "rest_day_remaining": "يوم راحة · المتبقي",
