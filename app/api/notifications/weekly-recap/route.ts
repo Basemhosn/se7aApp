@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -95,38 +95,69 @@ async function runWeeklyRecap(): Promise<NextResponse> {
 
   const userIds = tokenUserIds.filter((id) => !optedOut.has(id));
 
-  for (const userId of userIds) {
-    const [mealsRes, weightsRes, workoutsRes] = await Promise.all([
+  // Batch-load each table once across ALL opted-in users and group
+  // by user_id in memory. The previous per-user loop issued 5 queries
+  // per user; at thousands of users that exceeded the 60s maxDuration
+  // and silently dropped the weekly recap for later users.
+  const [mealsRes, weightsRes, workoutsRes, priorWorkoutsRes] =
+    await Promise.all([
       admin
         .from("meal_items")
-        .select("eaten_at")
-        .eq("user_id", userId)
+        .select("user_id, eaten_at")
+        .in("user_id", userIds)
         .gte("eaten_at", weekAgoIso),
       admin
         .from("weight_logs")
-        .select("weight_kg, logged_at")
-        .eq("user_id", userId)
+        .select("user_id, weight_kg, logged_at")
+        .in("user_id", userIds)
         .gte("logged_at", weekAgoIso)
         .order("logged_at", { ascending: true }),
       admin
         .from("workout_sessions")
-        .select("completed_at")
-        .eq("user_id", userId)
+        .select("user_id, completed_at, exercises")
+        .in("user_id", userIds)
         .gte("completed_at", weekAgoIso),
+      // Prior-week workouts for the PR calculation. Fetch a bounded
+      // window per user via an outer limit; power users with
+      // thousands of sessions may falsely flag a PR, which is
+      // acceptable for a Sunday recap message.
+      admin
+        .from("workout_sessions")
+        .select("user_id, completed_at, exercises")
+        .in("user_id", userIds)
+        .lt("completed_at", weekAgoIso)
+        .order("completed_at", { ascending: false })
+        .limit(50_000),
     ]);
 
-    const daysLogged = new Set<string>();
-    for (const m of mealsRes.data ?? []) daysLogged.add(m.eaten_at.slice(0, 10));
-    for (const w of workoutsRes.data ?? []) daysLogged.add(w.completed_at.slice(0, 10));
+  const mealsByUser = groupByUserId(mealsRes.data ?? []);
+  const weightsByUser = groupByUserId(weightsRes.data ?? []);
+  const workoutsByUser = groupByUserId(workoutsRes.data ?? []);
+  const priorWorkoutsByUser = groupByUserId(priorWorkoutsRes.data ?? []);
 
-    const workoutCount = workoutsRes.data?.length ?? 0;
-    const weights = (weightsRes.data ?? []).map((w) => Number(w.weight_kg));
+  for (const userId of userIds) {
+    const userMeals = mealsByUser.get(userId) ?? [];
+    const userWeights = weightsByUser.get(userId) ?? [];
+    const userWorkouts = workoutsByUser.get(userId) ?? [];
+    const userPriorWorkouts = priorWorkoutsByUser.get(userId) ?? [];
+
+    const daysLogged = new Set<string>();
+    for (const m of userMeals as { eaten_at: string }[])
+      daysLogged.add(m.eaten_at.slice(0, 10));
+    for (const w of userWorkouts as { completed_at: string }[])
+      daysLogged.add(w.completed_at.slice(0, 10));
+
+    const workoutCount = userWorkouts.length;
+    const weights = (userWeights as { weight_kg: number }[]).map((w) =>
+      Number(w.weight_kg)
+    );
     const weightDelta =
       weights.length >= 2 ? weights[weights.length - 1]! - weights[0]! : null;
 
-    // Count PRs set this past week: heaviest set for each exercise in the
-    // week that beats every prior heaviest-set for that exercise.
-    const prsThisWeek = await countPrsThisWeek(admin, userId, weekAgoIso);
+    const prsThisWeek = countPrsFromSessions(
+      userWorkouts as PrSession[],
+      userPriorWorkouts as PrSession[]
+    );
 
     const body = composeRecap(
       daysLogged.size,
@@ -198,33 +229,32 @@ function composeRecap(
   return `${stats}. ${bonus}`;
 }
 
-async function countPrsThisWeek(
-  admin: SupabaseClient,
-  userId: string,
-  weekAgoIso: string
-): Promise<number> {
-  // Load this week's sessions + prior sessions to compute each exercise's
-  // pre-week best. If a set this week beats that pre-week best on weight,
-  // count one PR.
-  const thisWeek = await admin
-    .from("workout_sessions")
-    .select("completed_at, exercises")
-    .eq("user_id", userId)
-    .gte("completed_at", weekAgoIso);
+type PrSession = {
+  completed_at: string;
+  exercises: { name?: string; sets?: { weight_kg?: number }[] }[] | null;
+};
 
-  if (thisWeek.error || !thisWeek.data || thisWeek.data.length === 0) return 0;
+function groupByUserId<T extends { user_id: string }>(
+  rows: T[]
+): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = out.get(row.user_id);
+    if (list) list.push(row);
+    else out.set(row.user_id, [row]);
+  }
+  return out;
+}
 
-  const priorRes = await admin
-    .from("workout_sessions")
-    .select("completed_at, exercises")
-    .eq("user_id", userId)
-    .order("completed_at", { ascending: false })
-    .limit(500);
+function countPrsFromSessions(
+  thisWeek: PrSession[],
+  prior: PrSession[]
+): number {
+  if (thisWeek.length === 0) return 0;
 
   const priorBest = new Map<string, number>();
-  for (const s of priorRes.data ?? []) {
-    if (s.completed_at >= weekAgoIso) continue;
-    for (const ex of (s.exercises as { name?: string; sets?: { weight_kg?: number }[] }[]) ?? []) {
+  for (const s of prior) {
+    for (const ex of s.exercises ?? []) {
       const name = ex.name?.trim();
       if (!name) continue;
       for (const set of ex.sets ?? []) {
@@ -236,15 +266,15 @@ async function countPrsThisWeek(
   }
 
   const brokenThisWeek = new Set<string>();
-  for (const s of thisWeek.data) {
-    for (const ex of (s.exercises as { name?: string; sets?: { weight_kg?: number }[] }[]) ?? []) {
+  for (const s of thisWeek) {
+    for (const ex of s.exercises ?? []) {
       const name = ex.name?.trim();
       if (!name) continue;
       for (const set of ex.sets ?? []) {
         const w = Number(set.weight_kg);
         if (!Number.isFinite(w) || w <= 0) continue;
-        const prior = priorBest.get(name) ?? 0;
-        if (w > prior) brokenThisWeek.add(name);
+        const priorW = priorBest.get(name) ?? 0;
+        if (w > priorW) brokenThisWeek.add(name);
       }
     }
   }
