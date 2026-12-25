@@ -39,24 +39,40 @@ export async function GET(request: Request) {
   let sleepInserted = 0;
   let recoveryInserted = 0;
   const errors: string[] = [];
-  for (const row of rows) {
-    if (row.provider === "strava") {
-      const r = await syncStravaForUser(admin, row.user_id);
-      stravaInserted += r.inserted;
-      if (r.error) errors.push(`strava:${row.user_id}: ${r.error}`);
-    } else if (row.provider === "whoop") {
-      const r = await syncWhoopForUser(admin, row.user_id);
-      whoopInserted += r.workouts_inserted;
-      sleepInserted += r.sleep_upserted;
-      recoveryInserted += r.recovery_upserted;
-      if (r.error) errors.push(`whoop:${row.user_id}: ${r.error}`);
-    } else if (row.provider === "oura") {
-      const r = await syncOuraForUser(admin, row.user_id);
-      ouraInserted += r.workouts_inserted;
-      sleepInserted += r.sleep_upserted;
-      recoveryInserted += r.recovery_upserted;
-      if (r.error) errors.push(`oura:${row.user_id}: ${r.error}`);
-    }
+
+  // Process users in chunks of 10 in parallel. Each sync is wrapped
+  // in try/catch so a single thrown error (e.g. transient Strava 500)
+  // can't abort the whole cron and leave later users unsynced.
+  const CHUNK = 10;
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK);
+    await Promise.all(
+      chunk.map(async (row) => {
+        try {
+          if (row.provider === "strava") {
+            const r = await syncStravaForUser(admin, row.user_id);
+            stravaInserted += r.inserted;
+            if (r.error) errors.push(`strava:${row.user_id}: ${r.error}`);
+          } else if (row.provider === "whoop") {
+            const r = await syncWhoopForUser(admin, row.user_id);
+            whoopInserted += r.workouts_inserted;
+            sleepInserted += r.sleep_upserted;
+            recoveryInserted += r.recovery_upserted;
+            if (r.error) errors.push(`whoop:${row.user_id}: ${r.error}`);
+          } else if (row.provider === "oura") {
+            const r = await syncOuraForUser(admin, row.user_id);
+            ouraInserted += r.workouts_inserted;
+            sleepInserted += r.sleep_upserted;
+            recoveryInserted += r.recovery_upserted;
+            if (r.error) errors.push(`oura:${row.user_id}: ${r.error}`);
+          }
+        } catch (e) {
+          errors.push(
+            `${row.provider}:${row.user_id}: ${(e as Error)?.message ?? String(e)}`
+          );
+        }
+      })
+    );
   }
 
   // Surface persistent per-user sync errors to Sentry so a Whoop/Oura
