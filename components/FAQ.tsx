@@ -31,7 +31,7 @@ const ITEMS = [
   },
   {
     q: "Do I need Pro to get value?",
-    a: "No. The free tier is a full nutrition tracker — ring, logging, 5 scans/day, weight, streaks, calendar, achievements, Ramadan mode. Pro adds the meal planner, AI Coach chat, menu scans, unlimited scans, and one 90-Day Plan per quarter. The 90-Day Plan is also available as a 19 AED one-time purchase without Pro.",
+    a: "No. The free tier is a full nutrition tracker — ring, logging, 5 scans/day, weight, streaks, calendar, achievements, Ramadan mode. Pro adds the meal planner, AI Coach chat, menu scans, unlimited scans, and one 90-Day Plan per quarter — all included for 9.99 AED/mo or 99.99 AED/yr. Every Pro plan starts with a 3-day free trial.",
   },
   {
     q: "When is Android coming?",

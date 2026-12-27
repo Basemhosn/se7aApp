@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { generateObject } from "ai";
 import { pickModel } from "@/lib/ai";
 import { getRouteClient } from "@/lib/supabase/server";
+import { getEntitlement } from "@/lib/entitlement";
 import {
   generatePlanInputSchema,
   reportFoundationSchema,
@@ -79,6 +80,23 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  // Pro gate — the 90-Day Plan is now a Pro subscriber benefit
+  // (previously was also available as a 19 AED one-time IAP). The
+  // mobile client routes non-Pro users to the paywall, but server
+  // enforcement is required to close the API-direct-call path.
+  const ent = await getEntitlement(supabase, user.id);
+  if (!ent.is_pro) {
+    return NextResponse.json(
+      {
+        error: "pro_required",
+        details: "The 90-Day Plan is included with Pro.",
+        feature: "report",
+        current_tier: ent.tier,
+      },
+      { status: 402 }
+    );
   }
 
   // Validate input BEFORE consuming a rate-limit slot so malformed

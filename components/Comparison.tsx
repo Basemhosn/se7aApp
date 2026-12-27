@@ -15,7 +15,7 @@ const ROWS: Row[] = [
   { label: "Full Arabic + RTL (not machine-translated)", se7a: "yes", mfp: "no", yazio: "partial", cal: "no" },
   { label: "Ramadan mode (suhoor + iftar windows)", se7a: "yes", mfp: "no", yazio: "no", cal: "no" },
   { label: "AI coach that reads your actual logs", se7a: "yes", mfp: "no", yazio: "no", cal: "partial" },
-  { label: "One-time 90-day plan artifact (not subscription upsell)", se7a: "yes", mfp: "no", yazio: "no", cal: "no" },
+  { label: "Personalized 90-day plan included with Pro", se7a: "yes", mfp: "no", yazio: "no", cal: "no" },
   { label: "Weekly check-in from your real data", se7a: "yes", mfp: "no", yazio: "no", cal: "no" },
   { label: "Free tier includes photo scans", se7a: "yes", mfp: "no", yazio: "no", cal: "yes" },
 ];

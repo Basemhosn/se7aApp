@@ -17,10 +17,10 @@ import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/BackButton";
 import { Btn } from "@/components/Btn";
 import { Skeleton } from "@/components/Skeleton";
+import { router } from "expo-router";
 import { api } from "@/lib/api";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
-import { fetchReportPriceString, purchaseReport } from "@/lib/rc";
 import { exportReportAsPdf } from "@/lib/reportPdf";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
@@ -224,7 +224,6 @@ export default function ReportScreen() {
   const { ent } = useEntitlement();
   const queryClient = useQueryClient();
   const [generating, setGenerating] = useState(false);
-  const [priceString, setPriceString] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("general");
 
@@ -254,11 +253,6 @@ export default function ReportScreen() {
   }, [queryClient]);
 
   useEffect(() => {
-    if (ent.is_pro) return;
-    fetchReportPriceString().then(setPriceString).catch(() => {});
-  }, [ent.is_pro]);
-
-  useEffect(() => {
     if (!report) return;
     if (report.weekly_summary_at) {
       const staleMs = Date.now() - new Date(report.weekly_summary_at).getTime();
@@ -272,18 +266,11 @@ export default function ReportScreen() {
   const generate = useCallback(async () => {
     setErr("");
     if (!ent.is_pro) {
-      const result = await purchaseReport();
-      if (result.cancelled) return;
-      if ("error" in result && result.error) {
-        setErr(
-          result.error === "product_unavailable"
-            ? t("report.purchase_unavailable")
-            : result.error === "billing_unavailable"
-              ? t("report.purchase_unavailable")
-              : t("report.purchase_err")
-        );
-        return;
-      }
+      // 90-Day Plan is now Pro-only (no more standalone IAP). Route
+      // non-Pro users to the paywall with a feature hint so the paywall
+      // can emphasize the right benefit.
+      router.push("/paywall?feature=report");
+      return;
     }
     setGenerating(true);
     try {
@@ -533,9 +520,7 @@ export default function ReportScreen() {
               label={
                 ent.is_pro
                   ? t("report.generate_cta_pro")
-                  : priceString
-                    ? t("report.generate_cta_free_priced", { price: priceString })
-                    : t("report.generate_cta_free")
+                  : t("report.generate_cta_upgrade")
               }
               onPress={generate}
               disabled={generating}

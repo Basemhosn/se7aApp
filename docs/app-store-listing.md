@@ -195,7 +195,6 @@ See `docs/app-review-notes.md` for the full script.
 - **Price:** Free download. Pro subscription in-app:
   - Monthly: 9.99 AED (~$2.70)
   - Annual: 99.99 AED (~$27, ~17% savings vs monthly)
-  - One-time 90-Day Plan Report: 19 AED
 - See `docs/iap-setup.md` for exact product IDs and ASC setup.
 
 ## Version release notes (first release)

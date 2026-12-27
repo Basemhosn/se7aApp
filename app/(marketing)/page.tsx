@@ -262,7 +262,7 @@ export default function Home() {
               <div className="plan-band-rule" />
               <h2>
                 A personalized transformation blueprint.
-                <span className="gold"> Buy once. Follow for 90 days.</span>
+                <span className="gold"> Included with Pro.</span>
               </h2>
               <p>
                 One AI-generated plan built from your profile + recent logs.
@@ -362,12 +362,12 @@ export default function Home() {
               </div>
               <div className="diff-card">
                 <div className="diff-num">04</div>
-                <h3>A 90-day plan you buy once.</h3>
+                <h3>A 90-day plan, included.</h3>
                 <p>
                   A one-shot AI blueprint {"—"} nutrition, training, habits,
                   week-by-week roadmap {"—"} grounded in your actual profile
-                  and last 30 days of logs. Not a monthly upsell treadmill.
-                  19 AED once. Or included with Pro Annual.
+                  and last 30 days of logs. Every Pro subscriber gets one
+                  per quarter at no extra cost.
                 </p>
               </div>
             </div>

@@ -1,12 +1,11 @@
 /**
- * Pricing tier cards — Free / Pro Monthly / Pro Annual + the one-time
- * 90-Day Plan as a distinct product. Prices are hardcoded here to
- * match what's shown in the mobile paywall; if you change one, change
- * the other (or wire this to a shared source of truth later).
+ * Pricing tier cards — Free / Pro Monthly / Pro Annual. Everything Pro
+ * is now one bundle; the 90-Day Plan was folded in rather than sold
+ * separately so we're not fragmenting the upsell path.
  *
- * The annual card is featured as the recommended tier via a "SAVE 17%"
- * ribbon and a slightly stronger border. Report is a fourth block
- * shown after the tier grid, framed as an artifact not a subscription.
+ * Every Pro plan includes a 3-day free trial (configured in ASC as a
+ * subscription Introductory Offer). Prices here are hardcoded to match
+ * ASC — the mobile paywall reads live from StoreKit via RevenueCat.
  */
 export function Pricing() {
   return (
@@ -15,8 +14,11 @@ export function Pricing() {
         <div className="feature-num">PRICING</div>
         <h2>
           Simple.{" "}
-          <span className="gold">One plan tier. One optional artifact.</span>
+          <span className="gold">Free forever, or go Pro.</span>
         </h2>
+        <p className="pricing-sub">
+          Every Pro plan starts with a 3-day free trial. Cancel anytime.
+        </p>
       </div>
 
       <div className="pricing-grid">
@@ -42,7 +44,7 @@ export function Pricing() {
           <div className="price-value">
             9.99 <span className="price-unit">AED / mo</span>
           </div>
-          <div className="price-sub">Cancel anytime</div>
+          <div className="price-sub">3-day free trial · cancel anytime</div>
           <ul className="price-list">
             <li>Everything in Free</li>
             <li><strong>Unlimited scans</strong></li>
@@ -50,6 +52,7 @@ export function Pricing() {
             <li>AI Coach chat that reads your logs</li>
             <li>Menu scan + unlimited body composition scans</li>
             <li>All workout programs</li>
+            <li>One 90-Day Plan per quarter, included</li>
           </ul>
         </div>
 
@@ -60,33 +63,12 @@ export function Pricing() {
           <div className="price-value">
             99.99 <span className="price-unit">AED / yr</span>
           </div>
-          <div className="price-sub">8.33 AED / mo · effective</div>
+          <div className="price-sub">8.33 AED / mo · 3-day free trial</div>
           <ul className="price-list">
             <li>Everything in Pro Monthly</li>
-            <li><strong>One 90-Day Plan every 90 days included</strong></li>
             <li>Priority coach responses</li>
-            <li>Same unlimited scans</li>
             <li>Best value for someone committing to a cut / recomp</li>
           </ul>
-        </div>
-      </div>
-
-      {/* 90-day plan — one-time artifact */}
-      <div className="price-report">
-        <div className="price-report-copy">
-          <div className="feature-num">ARTIFACT</div>
-          <h3>The 90-Day Plan</h3>
-          <p>
-            A one-shot AI-generated blueprint built from your profile and last
-            30 days of logs. Nutrition, training, habits, week-by-week roadmap.
-            Buy standalone or get one every 90 days included with Pro Annual.
-          </p>
-        </div>
-        <div className="price-report-price">
-          <div className="price-value">
-            19 <span className="price-unit">AED once</span>
-          </div>
-          <div className="price-sub">Or included with Pro</div>
         </div>
       </div>
     </section>
