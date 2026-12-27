@@ -390,8 +390,8 @@ export default function More() {
                     ? "أنشئ خطتك"
                     : "Generate your plan"
                   : isArabic
-                    ? "احصل عليها · ١٩ درهم"
-                    : "Get it · 19 AED"}
+                    ? "ترقية إلى Pro"
+                    : "Upgrade to Pro"}
             </Text>
           </View>
           <Text style={styles.chevGold}>→</Text>

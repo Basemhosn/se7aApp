@@ -234,6 +234,22 @@ export default function Paywall() {
               </Text>
             </Text>
           </Pressable>
+          {/*
+            3-day free trial banner. Configured in ASC as an
+            Introductory Offer (Free Trial, New Subscribers, 3 days)
+            on both products. StoreKit automatically honors it at
+            purchase time. Copy is static rather than read from
+            product.introPrice because RC's typing for intro offers
+            varies across SDK versions and we want the trial
+            messaging to be unambiguous at launch.
+          */}
+          <View style={styles.trialBanner}>
+            <Text style={styles.trialText}>
+              {isArabic
+                ? "✨ ابدأ بتجربة مجانية لمدة ٣ أيام. ألغِ في أي وقت."
+                : "✨ Start with a 3-day free trial. Cancel anytime."}
+            </Text>
+          </View>
           <View style={styles.pkgRow}>
             <PkgCard
               on={selected === "annual"}
@@ -600,6 +616,21 @@ const styles = StyleSheet.create({
     color: colors.dim,
     textAlign: "center",
     lineHeight: 20,
+  },
+  trialBanner: {
+    backgroundColor: "rgba(246,183,60,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(246,183,60,0.35)",
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  trialText: {
+    fontFamily: font.body,
+    fontSize: 13,
+    color: colors.gold,
+    textAlign: "center",
   },
   pkgRow: { flexDirection: "row", gap: spacing.sm },
   pkgCard: {

@@ -299,9 +299,7 @@ export default function Home() {
                 </li>
               </ul>
               <div className="plan-price">
-                <span className="mono dim">19 AED once</span>
-                <span className="dim">{"·"}</span>
-                <span className="mono">or included with Pro Annual</span>
+                <span className="mono">Included with Pro</span>
               </div>
             </div>
             <div className="plan-band-shot">
