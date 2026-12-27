@@ -141,11 +141,11 @@ export default function Support() {
         </p>
         <ul>
           <li>
-            <strong>Monthly:</strong> 29 AED (~$8 USD)
+            <strong>Monthly:</strong> 9.99 AED (~$2.70 USD)
           </li>
           <li>
-            <strong>Annual:</strong> 249 AED (~$68 USD) — about 28% cheaper per
-            month than monthly.
+            <strong>Annual:</strong> 99.99 AED (~$27 USD) — about 17% cheaper
+            per month than monthly.
           </li>
         </ul>
         <p>

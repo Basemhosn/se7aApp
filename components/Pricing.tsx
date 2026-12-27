@@ -4,7 +4,7 @@
  * match what's shown in the mobile paywall; if you change one, change
  * the other (or wire this to a shared source of truth later).
  *
- * The annual card is featured as the recommended tier via a "SAVE 29%"
+ * The annual card is featured as the recommended tier via a "SAVE 17%"
  * ribbon and a slightly stronger border. Report is a fourth block
  * shown after the tier grid, framed as an artifact not a subscription.
  */
@@ -40,7 +40,7 @@ export function Pricing() {
         <div className="price-card">
           <div className="price-tier">PRO · MONTHLY</div>
           <div className="price-value">
-            29 <span className="price-unit">AED / mo</span>
+            9.99 <span className="price-unit">AED / mo</span>
           </div>
           <div className="price-sub">Cancel anytime</div>
           <ul className="price-list">
@@ -55,12 +55,12 @@ export function Pricing() {
 
         {/* PRO ANNUAL — featured */}
         <div className="price-card price-featured">
-          <div className="price-ribbon">SAVE 29%</div>
+          <div className="price-ribbon">SAVE 17%</div>
           <div className="price-tier">PRO · ANNUAL</div>
           <div className="price-value">
-            249 <span className="price-unit">AED / yr</span>
+            99.99 <span className="price-unit">AED / yr</span>
           </div>
-          <div className="price-sub">20.75 AED / mo · effective</div>
+          <div className="price-sub">8.33 AED / mo · effective</div>
           <ul className="price-list">
             <li>Everything in Pro Monthly</li>
             <li><strong>One 90-Day Plan every 90 days included</strong></li>

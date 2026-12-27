@@ -4,8 +4,8 @@ Three products to create:
 
 | Product ID | Type | Price (base: UAE) |
 |------------|------|---------|
-| `Se7a_pro_monthly` | Auto-Renewable Subscription | 29 AED/mo |
-| `Se7a_pro_annual` | Auto-Renewable Subscription | 249 AED/yr |
+| `Se7a_pro_monthly` | Auto-Renewable Subscription | 9.99 AED/mo |
+| `Se7a_pro_annual` | Auto-Renewable Subscription | 99.99 AED/yr |
 | `Se7a_report_90day` | Consumable (non-subscription) | 19 AED one-time |
 
 **RevenueCat entitlement:** `pro` (grants when either `_monthly` or `_annual` is active)
@@ -62,12 +62,12 @@ Now the detail page opens. Fill in:
 ### Subscription Prices
 1. Click **+** next to "Subscription Prices"
 2. **Base Country/Region:** **United Arab Emirates**
-3. **Price:** `29 AED`
+3. **Price:** `9.99 AED`
 4. Click **Next** → Apple shows auto-calculated prices for all other regions. Review, click **Confirm**.
 
 ### Review Information
 *(ASC requires a screenshot showing the paywall where users see this product)*
-1. **Review Notes:** `Paywall shows this as the Monthly option (29 AED/mo). Accessible from Settings → Subscription or when user hits a Pro-gated feature.`
+1. **Review Notes:** `Paywall shows this as the Monthly option (9.99 AED/mo). Accessible from Settings → Subscription or when user hits a Pro-gated feature.`
 2. **Screenshot:** Upload a screenshot of your paywall screen showing both options. (640×920 or larger for iPhone, PNG/JPEG)
 
 ### Localizations
@@ -93,11 +93,11 @@ Repeat Step 4 with these values:
 - **Reference Name:** `SE7A Pro Annual`
 - **Product ID:** `Se7a_pro_annual`
 - **Subscription Duration:** `1 Year`
-- **Base Price (UAE):** `249 AED`
-- **Review Notes:** `Paywall shows this as the Annual option (249 AED/yr — ~28% savings vs monthly). Default-selected on the paywall.`
+- **Base Price (UAE):** `99.99 AED`
+- **Review Notes:** `Paywall shows this as the Annual option (99.99 AED/yr — ~17% savings vs monthly). Default-selected on the paywall.`
 - **Screenshot:** Same paywall screenshot as monthly
 - **English Display Name:** `Annual`
-- **English Description:** `Full access to all Pro features. Save ~28% vs monthly. Billed yearly.`
+- **English Description:** `Full access to all Pro features. Save ~17% vs monthly. Billed yearly.`
 - **Arabic Display Name:** `سنويًا`
 - **Arabic Description:** `وصول كامل إلى جميع ميزات برو. وفّر ~٢٨٪ مقابل الاشتراك الشهري. فوترة سنوية.`
 
@@ -220,8 +220,8 @@ Once ASC products are "Ready to Submit" and RC is wired:
 
 1. On a TestFlight or dev build on your iPhone, open the paywall
 2. You should see:
-   - Monthly: `29 AED` (or your localized price)
-   - Annual: `249 AED` with "~20.75 AED/mo" subtitle
+   - Monthly: `9.99 AED` (or your localized price)
+   - Annual: `99.99 AED` with "~8.33 AED/mo" subtitle
 3. Try a sandbox purchase (using a Sandbox Apple ID — set one up at ASC → Users and Access → Sandbox Testers)
 4. Purchase should complete → entitlement `pro` should be active → Coach / Meal Plan / Menu scan should unlock
 

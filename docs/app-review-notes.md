@@ -64,8 +64,8 @@ notification type in Settings → Notifications.
 
 ## Pricing / IAP
 
-- **Pro Monthly:** 29 AED (~$8 USD)
-- **Pro Annual:** 249 AED (~$68 USD) — ~28% savings
+- **Pro Monthly:** 9.99 AED (~$2.70 USD)
+- **Pro Annual:** 99.99 AED (~$27 USD) — ~17% savings
 
 IAPs are managed via RevenueCat. Reviewer account is pre-entitled to
 Pro — you do not need to make a purchase to test gated features. To
