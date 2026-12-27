@@ -4,8 +4,8 @@ Three products to create:
 
 | Product ID | Type | Price (base: UAE) |
 |------------|------|---------|
-| `Se7a_pro_monthly` | Auto-Renewable Subscription | 9.99 AED/mo |
-| `Se7a_pro_annual` | Auto-Renewable Subscription | 99.99 AED/yr |
+| `se7a_pro_monthly` | Auto-Renewable Subscription | 9.99 AED/mo |
+| `se7a_pro_annual` | Auto-Renewable Subscription | 99.99 AED/yr |
 | `Se7a_report_90day` | Consumable (non-subscription) | 19 AED one-time |
 
 **RevenueCat entitlement:** `pro` (grants when either `_monthly` or `_annual` is active)
@@ -51,7 +51,7 @@ Still inside the Subscription Group:
 
 1. Click **+** under "Subscriptions"
 2. **Reference Name:** `SE7A Pro Monthly`
-3. **Product ID:** `Se7a_pro_monthly` ⚠️ **This must match EXACTLY — case sensitive**
+3. **Product ID:** `se7a_pro_monthly` ⚠️ **This must match EXACTLY — case sensitive**
 4. Click **Create**
 
 Now the detail page opens. Fill in:
@@ -91,7 +91,7 @@ Click **Save** top right. Status changes to **Ready to Submit** (ASC will auto-s
 Repeat Step 4 with these values:
 
 - **Reference Name:** `SE7A Pro Annual`
-- **Product ID:** `Se7a_pro_annual`
+- **Product ID:** `se7a_pro_annual`
 - **Subscription Duration:** `1 Year`
 - **Base Price (UAE):** `99.99 AED`
 - **Review Notes:** `Paywall shows this as the Annual option (99.99 AED/yr — ~17% savings vs monthly). Default-selected on the paywall.`
@@ -151,13 +151,13 @@ Create three products. For each:
 
 ### Product 1 — Monthly
 - **Store:** App Store
-- **Identifier:** `Se7a_pro_monthly` (must match ASC exactly)
+- **Identifier:** `se7a_pro_monthly` (must match ASC exactly)
 - **Type:** Auto-Renewable Subscription
 - Save
 
 ### Product 2 — Annual
 - **Store:** App Store
-- **Identifier:** `Se7a_pro_annual`
+- **Identifier:** `se7a_pro_annual`
 - **Type:** Auto-Renewable Subscription
 - Save
 
@@ -172,8 +172,8 @@ Create three products. For each:
 1. Left sidebar: **Entitlements**
 2. If an entitlement called `pro` already exists → click it. Else click **+ New** → identifier: `pro`
 3. In the entitlement's **Attached Products** section → click **+** → add:
-   - `Se7a_pro_monthly`
-   - `Se7a_pro_annual`
+   - `se7a_pro_monthly`
+   - `se7a_pro_annual`
    - **Do NOT add** `Se7a_report_90day` — the report is a one-time thing, not a Pro grant
 4. Save
 
@@ -191,12 +191,12 @@ Open the newly created `default` offering → **Packages** section → click **+
 
 ### Package 1 — Monthly
 - **Identifier type:** Pick a predefined one → **$rc_monthly** (RC's reserved monthly identifier — the paywall code looks for `"monthly"` in the identifier)
-- **Product:** `Se7a_pro_monthly`
+- **Product:** `se7a_pro_monthly`
 - Save
 
 ### Package 2 — Annual
 - **Identifier type:** **$rc_annual** (reserved annual identifier — paywall code looks for `"annual"`)
-- **Product:** `Se7a_pro_annual`
+- **Product:** `se7a_pro_annual`
 - Save
 
 **Important:** The paywall code at `apps/mobile/app/paywall.tsx:56-67` finds packages by matching `.identifier.toLowerCase().includes("annual")` or `"monthly"`. The reserved identifiers `$rc_monthly` and `$rc_annual` contain those substrings, so this works. If you use custom identifiers, make sure they contain the word.
