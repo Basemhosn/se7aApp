@@ -1767,13 +1767,13 @@ function rateOptions(g: Goal, t: TFn): { v: number; label: string }[] {
 }
 
 /**
- * The date 7 days from now, formatted for the current locale. Used in
+ * The date 3 days from now, formatted for the current locale. Used in
  * the trial-step "trial ends on X" notice so the user has an explicit
- * date to put on their calendar instead of a vague "7 days".
+ * date to put on their calendar instead of a vague "3 days".
  */
 function trialEndDate(locale: string): string {
   const d = new Date();
-  d.setDate(d.getDate() + 7);
+  d.setDate(d.getDate() + 3);
   try {
     const fmt = new Intl.DateTimeFormat(locale === "ar" ? "ar-AE" : "en-US", {
       month: "short",
