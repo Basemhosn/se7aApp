@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Screen } from "@/components/Screen";
@@ -124,7 +124,15 @@ export default function Settings() {
           />
           <MenuRow
             icon="link-outline"
-            label={isArabic ? "الاتصالات" : "Connections"}
+            label={
+              Platform.OS === "ios"
+                ? isArabic
+                  ? "Apple Health والاتصالات"
+                  : "Apple Health & connections"
+                : isArabic
+                  ? "الاتصالات"
+                  : "Connections"
+            }
             onPress={() => router.push("/connections" as never)}
           />
           <MenuRow

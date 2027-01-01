@@ -46,10 +46,23 @@
     }
   },
   "home": {
-    "resync_success_title": "Apple Health synced",
-    "resync_success_body": "Latest weight, steps, workouts, and sleep pulled in.",
+    "apple_health_about": "Uses Apple HealthKit. SE7A reads your weight, body fat, steps, active energy, distance, heart rate, workouts and sleep from Apple Health, and saves the weigh-ins you log back to it. You choose what to share.",
+    "resync_success_title": "{{app}} synced",
     "resync_auth_failed_title": "Health access needed",
-    "resync_auth_failed_body": "Open iOS Settings → Privacy → Health → SE7A and enable the categories SE7A should read.",
+    "resync_partial_title": "Some data didn't save",
+    "resync_none_title": "No health data found",
+    "resync_updated": "Updated: {{items}}.",
+    "resync_failed": "Couldn't save: {{items}}. Check your connection and try again.",
+    "resync_empty": "No data found for: {{items}}.",
+    "resync_separator": ", ",
+    "resync_access_hint_ios": "To check access, open iOS Settings → Privacy & Security → Health → SE7A.",
+    "resync_access_hint_android": "To check access, open the Health Connect app.",
+    "resync_category": {
+      "weight": "weight",
+      "activity": "steps and active energy",
+      "workouts": "workouts",
+      "sleep": "sleep"
+    },
     "resync_unsupported_title": "Not supported on this device",
     "resync_unsupported_body": "Apple Health is only available on iPhone and iPad.",
     "sleep_card": {

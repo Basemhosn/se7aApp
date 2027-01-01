@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Linking,
   Platform,
@@ -28,11 +29,10 @@ import {
   requestHealthKitAuth,
 } from "@/lib/healthkit";
 import { requestHealthConnectAuth } from "@/lib/healthConnect";
-import { syncHealthNow } from "@/lib/useHealthSync";
+import { HEALTH_CONNECTED_KEY, syncHealthNow } from "@/lib/useHealthSync";
+import { showHealthSyncResult } from "@/lib/healthSyncAlert";
 import { settingsStyles } from "@/components/SettingsAtoms";
 import { colors, font, radius, spacing } from "@/lib/theme";
-
-const HEALTH_CONNECTED_KEY = "se7a_health_connected";
 
 // Strava integration is fully implemented but hidden from the UI while
 // Strava's Nov 2024 API terms require a paid Enterprise contract for
@@ -305,6 +305,7 @@ export default function ConnectionsScreen() {
 // / Diagnose action pills. Previously inlined in settings.tsx.
 
 function HealthRow({ isArabic }: { isArabic: boolean }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [connected, setConnected] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -381,13 +382,11 @@ function HealthRow({ isArabic }: { isArabic: boolean }) {
     if (!user?.id) return;
     setBusy(true);
     try {
-      await syncHealthNow(user.id, { force: true, resyncHistory: true });
-      Alert.alert(
-        isArabic ? "تم" : "Done",
-        isArabic
-          ? "تمت إعادة مزامنة آخر ٩٠ يوماً من بيانات الصحة."
-          : "Re-synced the past 90 days of Health data."
-      );
+      const res = await syncHealthNow(user.id, {
+        force: true,
+        resyncHistory: true,
+      });
+      showHealthSyncResult(res, t);
     } catch (e) {
       Alert.alert(
         isArabic ? "خطأ" : "Error",
@@ -430,6 +429,9 @@ function HealthRow({ isArabic }: { isArabic: boolean }) {
           </Pressable>
         ) : null}
       </View>
+      {Platform.OS === "ios" ? (
+        <Text style={styles.healthBlurb}>{t("home.apple_health_about")}</Text>
+      ) : null}
       {connected ? (
         <View style={styles.healthActionRow}>
           <Pressable
@@ -438,9 +440,19 @@ function HealthRow({ isArabic }: { isArabic: boolean }) {
             disabled={busy}
             hitSlop={6}
           >
-            <Ionicons name="refresh" size={14} color={colors.gold} />
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.gold} />
+            ) : (
+              <Ionicons name="refresh" size={14} color={colors.gold} />
+            )}
             <Text style={styles.healthActionText}>
-              {busy ? "…" : isArabic ? "أعد المزامنة" : "Resync"}
+              {busy
+                ? isArabic
+                  ? "جارٍ المزامنة…"
+                  : "Syncing…"
+                : isArabic
+                  ? "أعد المزامنة"
+                  : "Resync"}
             </Text>
           </Pressable>
           <Pressable
@@ -960,6 +972,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
+  },
+  healthBlurb: {
+    fontFamily: font.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.dim,
+    marginTop: spacing.sm,
+    marginLeft: 40 + spacing.md,
   },
   healthActionRow: {
     flexDirection: "row",

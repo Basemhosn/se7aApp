@@ -1,5 +1,5 @@
-import { Platform } from "react-native";
-import AppleHealthKit, {
+import { NativeModules, Platform } from "react-native";
+import HealthKitPackage, {
   type HealthInputOptions,
   type HealthKitPermissions,
   type HealthPermission,
@@ -8,12 +8,31 @@ import AppleHealthKit, {
   type HealthValueOptions,
 } from "react-native-health";
 
-// The react-native-health module's Constants object can come back
-// undefined if the native side didn't link (which is exactly what a
-// "Detail: undefined is not a function" error surface points at).
-// Guard access so a broken module produces an actionable message
-// instead of a cryptic JS runtime throw.
-const P = AppleHealthKit?.Constants?.Permissions ?? ({} as Record<string, string>);
+// Call the native module directly, NOT through react-native-health's
+// default export. That export is built with
+// `Object.assign({}, NativeModules.AppleHealthKit, …)`, which only
+// copies own properties. Under the New Architecture a native module's
+// methods live on its prototype, so the copy has none of them and every
+// HealthKit call fails (App Review rejection, 31 Dec 2026). The package
+// is still the source of the permission constants and types.
+const AppleHealthKit = NativeModules.AppleHealthKit as
+  | typeof HealthKitPackage
+  | undefined;
+
+const P =
+  HealthKitPackage?.Constants?.Permissions ?? ({} as Record<string, string>);
+
+/**
+ * react-native-health returns dates like 2026-12-31T06:23:09.000+0400.
+ * Our API only accepts UTC ISO strings, so convert before sending.
+ */
+function toUtcIso(date: string): string {
+  return new Date(
+    date.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")
+  ).toISOString();
+}
+
+const KM_PER_MILE = 1.609344;
 
 const PERMISSIONS: HealthKitPermissions = {
   permissions: {
@@ -28,7 +47,7 @@ const PERMISSIONS: HealthKitPermissions = {
       P.DistanceCycling,
       P.SleepAnalysis,
     ].filter(Boolean) as HealthPermission[],
-    write: [P.Weight, P.BodyFatPercentage].filter(Boolean) as HealthPermission[],
+    write: [P.Weight].filter(Boolean) as HealthPermission[],
   },
 };
 
@@ -55,10 +74,7 @@ export async function requestHealthKitAuth(): Promise<HealthKitAuthResult> {
   if (Platform.OS !== "ios") {
     return { ok: false, error: "not_ios" };
   }
-  // Defensive: react-native-health can leave AppleHealthKit as a
-  // partially-loaded proxy if the native side didn't link, in which
-  // case calling initHealthKit throws "undefined is not a function".
-  // Detect that specific failure mode and surface an actionable
+  // Detect a native module that didn't link and surface an actionable
   // message so we know the fix is the native build, not permissions.
   if (
     !AppleHealthKit ||
@@ -69,7 +85,7 @@ export async function requestHealthKitAuth(): Promise<HealthKitAuthResult> {
       error: "native_module_not_linked (rebuild with react-native-health)",
     };
   }
-  if (!AppleHealthKit.Constants?.Permissions) {
+  if (!HealthKitPackage?.Constants?.Permissions) {
     return {
       ok: false,
       error: "healthkit_constants_missing (native side incomplete)",
@@ -102,7 +118,7 @@ export function readLatestWeightKg(): Promise<{
   weight_kg: number;
   measured_at: string;
 } | null> {
-  if (Platform.OS !== "ios") return Promise.resolve(null);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve(null);
   return new Promise((resolve) => {
     const opts: HealthInputOptions = { unit: "gram" as HealthUnit };
     AppleHealthKit.getLatestWeight(opts, (err, res) => {
@@ -127,7 +143,7 @@ export function readLatestBodyFatPct(): Promise<{
   body_fat_pct: number;
   measured_at: string;
 } | null> {
-  if (Platform.OS !== "ios") return Promise.resolve(null);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve(null);
   return new Promise((resolve) => {
     AppleHealthKit.getLatestBodyFatPercentage({}, (err, res) => {
       if (err || !res) return resolve(null);
@@ -155,7 +171,7 @@ export function readLatestBodyFatPct(): Promise<{
  * today-fetch and a past-day backfill never return different totals
  * for the same date. */
 export function readTodaySteps(): Promise<number> {
-  if (Platform.OS !== "ios") return Promise.resolve(0);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve(0);
   return new Promise((resolve) => {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
@@ -181,7 +197,7 @@ export function readTodaySteps(): Promise<number> {
 
 /** Read active energy burned today (kcal), midnight → now. */
 export function readTodayActiveEnergy(): Promise<number> {
-  if (Platform.OS !== "ios") return Promise.resolve(0);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve(0);
   return new Promise((resolve) => {
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
@@ -210,7 +226,7 @@ export function readTodayActiveEnergy(): Promise<number> {
  * `daily_activity` snapshot (backfilled infrequently).
  */
 export function readDaySteps(dateIso: string): Promise<number> {
-  if (Platform.OS !== "ios") return Promise.resolve(0);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve(0);
   return new Promise((resolve) => {
     const [y, m, d] = dateIso.split("-").map(Number);
     if (!y || !m || !d) return resolve(0);
@@ -236,7 +252,7 @@ export function readDaySteps(dateIso: string): Promise<number> {
 
 /** Read active energy burned for a specific local day (YYYY-MM-DD). */
 export function readDayActiveEnergy(dateIso: string): Promise<number> {
-  if (Platform.OS !== "ios") return Promise.resolve(0);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve(0);
   return new Promise((resolve) => {
     const [y, m, d] = dateIso.split("-").map(Number);
     if (!y || !m || !d) return resolve(0);
@@ -277,7 +293,7 @@ export interface DailyActivity {
 export function readActivityByDaySince(
   sinceIso: string
 ): Promise<DailyActivity[]> {
-  if (Platform.OS !== "ios") return Promise.resolve([]);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve([]);
   // `period: 1440` = 24h buckets. Without this, getDailyStepCountSamples
   // defaults to hourly buckets, which caused the previous backfill to
   // overwrite each day's total with only the last-hour slice — the
@@ -356,7 +372,7 @@ export interface WeightSample {
 export function readWeightSamplesSince(
   sinceIso: string
 ): Promise<WeightSample[]> {
-  if (Platform.OS !== "ios") return Promise.resolve([]);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve([]);
   const opts: HealthInputOptions = {
     startDate: sinceIso,
     endDate: new Date().toISOString(),
@@ -374,7 +390,7 @@ export function readWeightSamplesSince(
         const kg = raw > 500 ? raw / 1000 : raw;
         return {
           weight_kg: Math.round(kg * 10) / 10,
-          measured_at: w.endDate,
+          measured_at: toUtcIso(w.endDate),
         };
       });
       const bfOpts: HealthInputOptions = {
@@ -437,7 +453,7 @@ export interface HkWorkout {
 }
 
 export function readWorkoutsSince(sinceIso: string): Promise<HkWorkout[]> {
-  if (Platform.OS !== "ios") return Promise.resolve([]);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve([]);
   return new Promise((resolve) => {
     const opts: HealthInputOptions = {
       startDate: sinceIso,
@@ -453,23 +469,23 @@ export function readWorkoutsSince(sinceIso: string): Promise<HkWorkout[]> {
           activityName?: string;
           activityId?: number;
           calories?: number;
-          distance?: number; // meters
-          startDate: string;
-          endDate: string;
+          distance?: number; // miles
+          start: string;
+          end: string;
           metadata?: { HKAverageHeartRate?: number };
         }[];
         const mapped: HkWorkout[] = list.map((w) => ({
           hk_uuid: w.id,
           kind: mapActivityKind(w.activityName ?? ""),
-          started_at: w.startDate,
+          started_at: toUtcIso(w.start),
           duration_min: Math.round(
-            (new Date(w.endDate).getTime() -
-              new Date(w.startDate).getTime()) /
+            (new Date(toUtcIso(w.end)).getTime() -
+              new Date(toUtcIso(w.start)).getTime()) /
               60_000
           ),
           distance_km:
             typeof w.distance === "number" && w.distance > 0
-              ? Math.round((w.distance / 1000) * 100) / 100
+              ? Math.round(w.distance * KM_PER_MILE * 100) / 100
               : null,
           kcal_burned:
             typeof w.calories === "number"
@@ -480,7 +496,8 @@ export function readWorkoutsSince(sinceIso: string): Promise<HkWorkout[]> {
               ? Math.round(w.metadata.HKAverageHeartRate)
               : null,
         }));
-        resolve(mapped);
+        // The API rejects zero-length sessions (under 30 seconds).
+        resolve(mapped.filter((w) => w.duration_min > 0));
       }
     );
   });
@@ -541,7 +558,7 @@ const MIN_MAIN_SLEEP_MINUTES = 30; // filter naps; main-sleep only
  * repeat syncs upsert cleanly on (user, source, provider_session_id).
  */
 export function readSleepSessionsSince(sinceIso: string): Promise<HkSleep[]> {
-  if (Platform.OS !== "ios") return Promise.resolve([]);
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve([]);
   return new Promise((resolve) => {
     const opts: HealthInputOptions = {
       startDate: sinceIso,
@@ -675,13 +692,24 @@ function buildSleepSession(
   };
 }
 
-/** Write a weight sample back to HealthKit when the user logs one. */
-export function writeWeightKg(weight_kg: number): Promise<void> {
-  if (Platform.OS !== "ios") return Promise.resolve();
+/**
+ * Write a weight the user logged in SE7A back to Apple Health. No-op if
+ * they haven't allowed it.
+ *
+ * `measuredAt` must be from BEFORE the weight is posted to the server:
+ * syncWeightAndBf skips samples older than the newest server row, which
+ * is what stops this sample being re-imported as a second weigh-in.
+ */
+export function writeWeightKg(
+  weight_kg: number,
+  measuredAt: Date
+): Promise<void> {
+  if (Platform.OS !== "ios" || !AppleHealthKit) return Promise.resolve();
   return new Promise((resolve) => {
     const opts: HealthValueOptions = {
       value: weight_kg * 1000,
       unit: "gram" as HealthUnit,
+      startDate: measuredAt.toISOString(),
     };
     AppleHealthKit.saveWeight(opts, () => resolve());
   });
