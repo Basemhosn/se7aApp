@@ -48,6 +48,7 @@ import {
   syncTodayHealthNow,
   useHealthSync,
 } from "@/lib/useHealthSync";
+import { showHealthSyncResult } from "@/lib/healthSyncAlert";
 import { MealDetailSheet } from "@/components/MealDetailSheet";
 import { useWidgetToken } from "@/lib/useWidgetToken";
 import type { LedgerDayResponse, MealItemRow, MealSlot, Profile } from "@/types";
@@ -149,6 +150,7 @@ export default function Home() {
   // pull-to-refresh), so it lags Apple Health's live number by minutes
   // to hours. Reading HK directly here means today's steps + burned
   // match Health.app exactly without waiting for a sync round-trip.
+  const [healthSyncing, setHealthSyncing] = useState(false);
   const [liveToday, setLiveToday] = useState<{
     steps: number;
     activeKcal: number;
@@ -779,29 +781,20 @@ export default function Home() {
               waterTarget: water?.target_ml ?? 2500,
               onAddWater: () => addWater(250),
               isToday,
+              healthSyncing,
               onResyncHealth: () => {
-                if (!user?.id) return;
+                if (!user?.id || healthSyncing) return;
+                setHealthSyncing(true);
                 void (async () => {
-                  const res = await syncHealthNow(user.id, {
-                    force: true,
-                    resyncHistory: true,
-                  });
-                  void load();
-                  if (res.ok) {
-                    Alert.alert(
-                      t("home.resync_success_title"),
-                      t("home.resync_success_body")
-                    );
-                  } else if (res.reason === "auth_failed") {
-                    Alert.alert(
-                      t("home.resync_auth_failed_title"),
-                      t("home.resync_auth_failed_body")
-                    );
-                  } else if (res.reason === "unsupported_platform") {
-                    Alert.alert(
-                      t("home.resync_unsupported_title"),
-                      t("home.resync_unsupported_body")
-                    );
+                  try {
+                    const res = await syncHealthNow(user.id, {
+                      force: true,
+                      resyncHistory: true,
+                    });
+                    void load();
+                    showHealthSyncResult(res, t);
+                  } finally {
+                    setHealthSyncing(false);
                   }
                 })();
               },
@@ -1537,6 +1530,7 @@ interface ActivityData {
   // 90-day health backfill; the Home refresh loop will pick up the
   // new data on the next tick.
   isToday: boolean;
+  healthSyncing: boolean;
   onResyncHealth: () => void;
 }
 
@@ -1944,15 +1938,27 @@ const ActivityPage = memo(function ActivityPage({
         <Pressable
           style={styles.resyncInline}
           onPress={data.onResyncHealth}
+          disabled={data.healthSyncing}
           accessibilityRole="button"
+          accessibilityState={{ busy: data.healthSyncing }}
           accessibilityLabel={
             isArabic ? "أعد مزامنة Apple Health" : "Resync Apple Health"
           }
           hitSlop={8}
         >
-          <Ionicons name="refresh" size={14} color={colors.gold} />
+          {data.healthSyncing ? (
+            <ActivityIndicator size="small" color={colors.gold} />
+          ) : (
+            <Ionicons name="refresh" size={14} color={colors.gold} />
+          )}
           <Text style={styles.resyncInlineText}>
-            {isArabic ? "أعد مزامنة Apple Health" : "Resync Apple Health"}
+            {data.healthSyncing
+              ? isArabic
+                ? "جارٍ مزامنة Apple Health…"
+                : "Syncing Apple Health…"
+              : isArabic
+                ? "أعد مزامنة Apple Health"
+                : "Resync Apple Health"}
           </Text>
         </Pressable>
       ) : null}

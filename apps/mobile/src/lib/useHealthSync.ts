@@ -20,6 +20,8 @@ const WEIGHT_HISTORY_DONE_KEY = "se7a_hk_weight_history_done";
 // key re-runs the backfill with the correct code; the server upsert
 // overwrites the wrong rows cleanly.
 const ACTIVITY_HISTORY_DONE_KEY = "se7a_hk_activity_history_done_v2";
+// /api/sleep/import accepts at most 50 sessions per request.
+const SLEEP_BATCH_SIZE = 50;
 const RECENT_WINDOW_MS = 6 * 60 * 60 * 1000; // 6 hours
 const BACKFILL_MS = 90 * 86_400_000; // 90 days on first connect
 
@@ -129,10 +131,15 @@ export async function syncTodayHealthNow(_userId: string): Promise<void> {
  * `force` drops the local throttles (weight 6h window, workout/sleep
  * "since last sync" cursors) so a manual refresh actually reaches
  * back to today's data. Server-side dedup keeps this idempotent.
- * Silent on failure — same policy as the auto-sync on Home.
+ * Reports per category what was updated, had no data, or failed to
+ * upload, so manual triggers can tell the user the truth.
  */
+export type HealthSyncCategory = "weight" | "activity" | "workouts" | "sleep";
+
+type SyncOutcome = "synced" | "empty" | "failed";
+
 export type HealthSyncResult =
-  | { ok: true }
+  | ({ ok: true } & Record<SyncOutcome, HealthSyncCategory[]>)
   | { ok: false; reason: "unsupported_platform" | "auth_failed"; detail?: string };
 
 export async function syncHealthNow(
@@ -182,21 +189,46 @@ export async function syncHealthNow(
         AsyncStorage.removeItem(WEIGHT_HISTORY_DONE_KEY),
       ]);
     }
-    await Promise.all([
-      syncWeightAndBf(userId, source),
-      syncWeightHistoryOnce(userId, source),
-      syncTodayActivity(source),
-      syncActivityHistoryOnce(userId, source),
-      syncRecentWorkouts(source),
-      syncRecentSleep(source),
-    ]);
-    return { ok: true };
+    const [weight, weightHistory, today, activityHistory, workouts, sleep] =
+      await Promise.all([
+        syncWeightAndBf(userId, source),
+        syncWeightHistoryOnce(userId, source),
+        syncTodayActivity(source),
+        syncActivityHistoryOnce(userId, source),
+        syncRecentWorkouts(source),
+        syncRecentSleep(source),
+      ]);
+    const outcomes: Record<HealthSyncCategory, SyncOutcome> = {
+      weight: combineOutcomes(weight, weightHistory),
+      activity: combineOutcomes(today, activityHistory),
+      workouts,
+      sleep,
+    };
+    const withOutcome = (o: SyncOutcome) =>
+      (Object.keys(outcomes) as HealthSyncCategory[]).filter(
+        (c) => outcomes[c] === o
+      );
+    return {
+      ok: true,
+      synced: withOutcome("synced"),
+      empty: withOutcome("empty"),
+      failed: withOutcome("failed"),
+    };
   } catch {
-    // Individual sync paths already swallow their own errors — if we
-    // got here it's something exceptional. Treat as success for the
-    // user; errors are already in Sentry.
-    return { ok: true };
+    // Individual sync paths already swallow their own errors, so this
+    // is something exceptional (e.g. local storage).
+    return {
+      ok: true,
+      synced: [],
+      empty: [],
+      failed: ["weight", "activity", "workouts", "sleep"],
+    };
   }
+}
+
+function combineOutcomes(a: SyncOutcome, b: SyncOutcome): SyncOutcome {
+  if (a === "failed" || b === "failed") return "failed";
+  return a === "synced" || b === "synced" ? "synced" : "empty";
 }
 
 /**
@@ -208,10 +240,10 @@ export async function syncHealthNow(
 async function syncWeightHistoryOnce(
   _userId: string,
   source: Source
-): Promise<void> {
+): Promise<SyncOutcome> {
   try {
     const done = await AsyncStorage.getItem(WEIGHT_HISTORY_DONE_KEY);
-    if (done === "1") return;
+    if (done === "1") return "synced";
 
     const sinceIso = new Date(Date.now() - BACKFILL_MS).toISOString();
     const samples =
@@ -224,7 +256,7 @@ async function syncWeightHistoryOnce(
       // permission wasn't granted this session". Leave DONE_KEY
       // unset so the next session re-checks after the user grants
       // more categories in iOS Settings. Cheap: just an empty read.
-      return;
+      return "empty";
     }
 
     await api("/api/weight/bulk-import", {
@@ -233,8 +265,10 @@ async function syncWeightHistoryOnce(
     });
     markDayDirty();
     await AsyncStorage.setItem(WEIGHT_HISTORY_DONE_KEY, "1");
+    return "synced";
   } catch {
     /* silent — WEIGHT_HISTORY_DONE_KEY stays unset so next boot retries */
+    return "failed";
   }
 }
 
@@ -248,10 +282,10 @@ async function syncWeightHistoryOnce(
 async function syncActivityHistoryOnce(
   _userId: string,
   source: Source
-): Promise<void> {
+): Promise<SyncOutcome> {
   try {
     const done = await AsyncStorage.getItem(ACTIVITY_HISTORY_DONE_KEY);
-    if (done === "1") return;
+    if (done === "1") return "synced";
 
     const sinceIso = new Date(Date.now() - BACKFILL_MS).toISOString();
     const days =
@@ -262,7 +296,7 @@ async function syncActivityHistoryOnce(
     if (days.length === 0) {
       // Retry next session if we got nothing — likely the user
       // hasn't granted the Steps or Active Energy categories yet.
-      return;
+      return "empty";
     }
 
     await api("/api/activity/bulk-import", {
@@ -271,15 +305,22 @@ async function syncActivityHistoryOnce(
     });
     markDayDirty();
     await AsyncStorage.setItem(ACTIVITY_HISTORY_DONE_KEY, "1");
+    return "synced";
   } catch {
     /* silent — key stays unset so next boot retries */
+    return "failed";
   }
 }
 
-async function syncWeightAndBf(userId: string, source: Source) {
+async function syncWeightAndBf(
+  userId: string,
+  source: Source
+): Promise<SyncOutcome> {
   try {
     const lastSync = await AsyncStorage.getItem(LAST_SYNC_KEY);
-    if (lastSync && Date.now() - Number(lastSync) < RECENT_WINDOW_MS) return;
+    if (lastSync && Date.now() - Number(lastSync) < RECENT_WINDOW_MS) {
+      return "synced";
+    }
 
     const [weight, bf] = await Promise.all([
       source === "healthkit" ? HK.readLatestWeightKg() : HC.readLatestWeightKg(),
@@ -287,7 +328,7 @@ async function syncWeightAndBf(userId: string, source: Source) {
         ? HK.readLatestBodyFatPct()
         : HC.readLatestBodyFatPct(),
     ]);
-    if (!weight) return;
+    if (!weight) return "empty";
 
     const { data: latest } = await supabase
       .from("weight_logs")
@@ -303,7 +344,7 @@ async function syncWeightAndBf(userId: string, source: Source) {
         new Date(weight.measured_at).getTime()
     ) {
       await AsyncStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
-      return;
+      return "synced";
     }
 
     if (
@@ -313,7 +354,7 @@ async function syncWeightAndBf(userId: string, source: Source) {
       Date.now() - new Date(latest.logged_at).getTime() < 60 * 60 * 1000
     ) {
       await AsyncStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
-      return;
+      return "synced";
     }
 
     await api("/api/weight", {
@@ -325,12 +366,14 @@ async function syncWeightAndBf(userId: string, source: Source) {
     });
     markDayDirty();
     await AsyncStorage.setItem(LAST_SYNC_KEY, String(Date.now()));
+    return "synced";
   } catch {
     /* silent */
+    return "failed";
   }
 }
 
-async function syncTodayActivity(source: Source) {
+async function syncTodayActivity(source: Source): Promise<SyncOutcome> {
   try {
     const [steps, activeKcal] = await Promise.all([
       source === "healthkit" ? HK.readTodaySteps() : HC.readTodaySteps(),
@@ -338,7 +381,7 @@ async function syncTodayActivity(source: Source) {
         ? HK.readTodayActiveEnergy()
         : HC.readTodayActiveEnergy(),
     ]);
-    if (steps === 0 && activeKcal === 0) return;
+    if (steps === 0 && activeKcal === 0) return "empty";
     const now = new Date();
     const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     await api("/api/activity/import", {
@@ -346,12 +389,15 @@ async function syncTodayActivity(source: Source) {
       body: JSON.stringify({ day, steps, active_kcal: activeKcal }),
     });
     markDayDirty();
+    return "synced";
   } catch {
     /* silent */
+    return "failed";
   }
 }
 
-async function syncRecentWorkouts(source: Source) {
+async function syncRecentWorkouts(source: Source): Promise<SyncOutcome> {
+  let failed = false;
   try {
     const lastRaw = await AsyncStorage.getItem(LAST_WORKOUT_SYNC_KEY);
     const sinceIso = lastRaw
@@ -362,7 +408,7 @@ async function syncRecentWorkouts(source: Source) {
       const workouts = await HK.readWorkoutsSince(sinceIso);
       if (workouts.length === 0) {
         await AsyncStorage.setItem(LAST_WORKOUT_SYNC_KEY, String(Date.now()));
-        return;
+        return "empty";
       }
       for (const w of workouts) {
         await api("/api/cardio", {
@@ -378,14 +424,15 @@ async function syncRecentWorkouts(source: Source) {
             hk_uuid: w.hk_uuid,
           }),
         }).catch(() => {
-          /* individual failure OK; other imports still run */
+          // Keep going; other imports still run.
+          failed = true;
         });
       }
     } else {
       const workouts = await HC.readWorkoutsSince(sinceIso);
       if (workouts.length === 0) {
         await AsyncStorage.setItem(LAST_WORKOUT_SYNC_KEY, String(Date.now()));
-        return;
+        return "empty";
       }
       for (const w of workouts) {
         await api("/api/cardio", {
@@ -401,14 +448,17 @@ async function syncRecentWorkouts(source: Source) {
             hc_uuid: w.hc_uuid,
           }),
         }).catch(() => {
-          /* individual failure OK; other imports still run */
+          // Keep going; other imports still run.
+          failed = true;
         });
       }
     }
     markDayDirty();
     await AsyncStorage.setItem(LAST_WORKOUT_SYNC_KEY, String(Date.now()));
+    return failed ? "failed" : "synced";
   } catch {
     /* silent */
+    return "failed";
   }
 }
 
@@ -418,7 +468,8 @@ async function syncRecentWorkouts(source: Source) {
  * shapes (only the UUID field name differs); the mapper here
  * normalizes both into the sleep_sessions row shape.
  */
-async function syncRecentSleep(source: Source) {
+async function syncRecentSleep(source: Source): Promise<SyncOutcome> {
+  let failed = false;
   try {
     const lastRaw = await AsyncStorage.getItem(LAST_SLEEP_SYNC_KEY);
     const sinceIso = lastRaw
@@ -454,17 +505,24 @@ async function syncRecentSleep(source: Source) {
 
     if (sessions.length === 0) {
       await AsyncStorage.setItem(LAST_SLEEP_SYNC_KEY, String(Date.now()));
-      return;
+      return "empty";
     }
-    await api("/api/sleep/import", {
-      method: "POST",
-      body: JSON.stringify({ source, sessions }),
-    }).catch(() => {
-      /* silent */
-    });
+    for (let i = 0; i < sessions.length; i += SLEEP_BATCH_SIZE) {
+      await api("/api/sleep/import", {
+        method: "POST",
+        body: JSON.stringify({
+          source,
+          sessions: sessions.slice(i, i + SLEEP_BATCH_SIZE),
+        }),
+      }).catch(() => {
+        failed = true;
+      });
+    }
     markDayDirty();
     await AsyncStorage.setItem(LAST_SLEEP_SYNC_KEY, String(Date.now()));
+    return failed ? "failed" : "synced";
   } catch {
     /* silent */
+    return "failed";
   }
 }

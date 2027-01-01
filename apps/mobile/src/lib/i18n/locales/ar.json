@@ -47,10 +47,22 @@
   },
   "home": {
     "apple_health_about": "يستخدم Apple HealthKit. يقرأ SE7A وزنك ونسبة الدهون والخطوات والطاقة النشطة والمسافة ونبض القلب والتمارين والنوم من Apple Health، ويحفظ فيه قياسات الوزن التي تسجلها. أنت تختار ما تشاركه.",
-    "resync_success_title": "تمت مزامنة Apple Health",
-    "resync_success_body": "تم سحب أحدث بيانات الوزن والخطوات والتمارين والنوم.",
+    "resync_success_title": "تمت مزامنة {{app}}",
     "resync_auth_failed_title": "الصلاحية مطلوبة",
-    "resync_auth_failed_body": "افتح إعدادات iOS ← الخصوصية ← الصحة ← SE7A وفعّل الفئات التي يقرأها SE7A.",
+    "resync_partial_title": "تعذّر حفظ بعض البيانات",
+    "resync_none_title": "لم نجد بيانات صحية",
+    "resync_updated": "تم تحديث: {{items}}.",
+    "resync_failed": "تعذّر حفظ: {{items}}. تحقّق من اتصالك وحاول مرة أخرى.",
+    "resync_empty": "لا توجد بيانات لـ: {{items}}.",
+    "resync_separator": "، ",
+    "resync_access_hint_ios": "للتحقق من الأذونات، افتح إعدادات iOS ← الخصوصية والأمان ← الصحة ← SE7A.",
+    "resync_access_hint_android": "للتحقق من الأذونات، افتح تطبيق Health Connect.",
+    "resync_category": {
+      "weight": "الوزن",
+      "activity": "الخطوات والطاقة النشطة",
+      "workouts": "التمارين",
+      "sleep": "النوم"
+    },
     "resync_unsupported_title": "غير مدعوم على هذا الجهاز",
     "resync_unsupported_body": "تتوفر Apple Health على iPhone و iPad فقط.",
     "sleep_card": {

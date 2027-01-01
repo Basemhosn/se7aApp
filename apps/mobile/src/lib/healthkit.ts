@@ -22,6 +22,18 @@ const AppleHealthKit = NativeModules.AppleHealthKit as
 const P =
   HealthKitPackage?.Constants?.Permissions ?? ({} as Record<string, string>);
 
+/**
+ * react-native-health returns dates like 2026-12-31T06:23:09.000+0400.
+ * Our API only accepts UTC ISO strings, so convert before sending.
+ */
+function toUtcIso(date: string): string {
+  return new Date(
+    date.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")
+  ).toISOString();
+}
+
+const KM_PER_MILE = 1.609344;
+
 const PERMISSIONS: HealthKitPermissions = {
   permissions: {
     read: [
@@ -378,7 +390,7 @@ export function readWeightSamplesSince(
         const kg = raw > 500 ? raw / 1000 : raw;
         return {
           weight_kg: Math.round(kg * 10) / 10,
-          measured_at: w.endDate,
+          measured_at: toUtcIso(w.endDate),
         };
       });
       const bfOpts: HealthInputOptions = {
@@ -457,23 +469,23 @@ export function readWorkoutsSince(sinceIso: string): Promise<HkWorkout[]> {
           activityName?: string;
           activityId?: number;
           calories?: number;
-          distance?: number; // meters
-          startDate: string;
-          endDate: string;
+          distance?: number; // miles
+          start: string;
+          end: string;
           metadata?: { HKAverageHeartRate?: number };
         }[];
         const mapped: HkWorkout[] = list.map((w) => ({
           hk_uuid: w.id,
           kind: mapActivityKind(w.activityName ?? ""),
-          started_at: w.startDate,
+          started_at: toUtcIso(w.start),
           duration_min: Math.round(
-            (new Date(w.endDate).getTime() -
-              new Date(w.startDate).getTime()) /
+            (new Date(toUtcIso(w.end)).getTime() -
+              new Date(toUtcIso(w.start)).getTime()) /
               60_000
           ),
           distance_km:
             typeof w.distance === "number" && w.distance > 0
-              ? Math.round((w.distance / 1000) * 100) / 100
+              ? Math.round(w.distance * KM_PER_MILE * 100) / 100
               : null,
           kcal_burned:
             typeof w.calories === "number"
@@ -484,7 +496,8 @@ export function readWorkoutsSince(sinceIso: string): Promise<HkWorkout[]> {
               ? Math.round(w.metadata.HKAverageHeartRate)
               : null,
         }));
-        resolve(mapped);
+        // The API rejects zero-length sessions (under 30 seconds).
+        resolve(mapped.filter((w) => w.duration_min > 0));
       }
     );
   });

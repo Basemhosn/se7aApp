@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Linking,
   Platform,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/healthkit";
 import { requestHealthConnectAuth } from "@/lib/healthConnect";
 import { HEALTH_CONNECTED_KEY, syncHealthNow } from "@/lib/useHealthSync";
+import { showHealthSyncResult } from "@/lib/healthSyncAlert";
 import { settingsStyles } from "@/components/SettingsAtoms";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
@@ -384,23 +386,7 @@ function HealthRow({ isArabic }: { isArabic: boolean }) {
         force: true,
         resyncHistory: true,
       });
-      if (!res.ok) {
-        Alert.alert(
-          t("home.resync_auth_failed_title"),
-          Platform.OS === "ios"
-            ? t("home.resync_auth_failed_body")
-            : isArabic
-              ? "افتح Health Connect لتفعيل الأذونات."
-              : "Open the Health Connect app to grant permissions."
-        );
-        return;
-      }
-      Alert.alert(
-        isArabic ? "تم" : "Done",
-        isArabic
-          ? "تمت إعادة مزامنة آخر ٩٠ يوماً من بيانات الصحة."
-          : "Re-synced the past 90 days of Health data."
-      );
+      showHealthSyncResult(res, t);
     } catch (e) {
       Alert.alert(
         isArabic ? "خطأ" : "Error",
@@ -454,9 +440,19 @@ function HealthRow({ isArabic }: { isArabic: boolean }) {
             disabled={busy}
             hitSlop={6}
           >
-            <Ionicons name="refresh" size={14} color={colors.gold} />
+            {busy ? (
+              <ActivityIndicator size="small" color={colors.gold} />
+            ) : (
+              <Ionicons name="refresh" size={14} color={colors.gold} />
+            )}
             <Text style={styles.healthActionText}>
-              {busy ? "…" : isArabic ? "أعد المزامنة" : "Resync"}
+              {busy
+                ? isArabic
+                  ? "جارٍ المزامنة…"
+                  : "Syncing…"
+                : isArabic
+                  ? "أعد المزامنة"
+                  : "Resync"}
             </Text>
           </Pressable>
           <Pressable
