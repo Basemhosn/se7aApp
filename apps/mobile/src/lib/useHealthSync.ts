@@ -8,6 +8,9 @@ import { api } from "./api";
 import { markDayDirty } from "./calendarCache";
 import { supabase } from "./supabase";
 
+// Read by the Connections screen to show Apple Health / Health Connect
+// as connected.
+export const HEALTH_CONNECTED_KEY = "se7a_health_connected";
 const LAST_SYNC_KEY = "se7a_hk_last_sync";
 const LAST_WORKOUT_SYNC_KEY = "se7a_hk_last_workout_sync";
 const LAST_SLEEP_SYNC_KEY = "se7a_hc_last_sleep_sync";
@@ -72,6 +75,7 @@ export function useHealthSync(userId: string | undefined) {
           return;
         }
         ranThisSession.current = true;
+        await AsyncStorage.setItem(HEALTH_CONNECTED_KEY, "1").catch(() => {});
         await Promise.all([
           syncWeightAndBf(userId, "healthkit"),
           syncWeightHistoryOnce(userId, "healthkit"),

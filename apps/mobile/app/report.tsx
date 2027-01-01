@@ -21,6 +21,7 @@ import { router } from "expo-router";
 import { api } from "@/lib/api";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
+import { writeWeightKg } from "@/lib/healthkit";
 import { exportReportAsPdf } from "@/lib/reportPdf";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
@@ -1442,11 +1443,13 @@ function promptWeightLog(t: T) {
         Alert.alert(t("common.error"), t("report.roadmap.log_weight_invalid"));
         return;
       }
+      const measuredAt = new Date();
       try {
         await api("/api/weight", {
           method: "POST",
           body: JSON.stringify({ weight_kg: num }),
         });
+        void writeWeightKg(num, measuredAt);
         Alert.alert(t("common.saved"), t("report.roadmap.log_weight_saved", { kg: num.toFixed(1) }));
       } catch {
         Alert.alert(t("common.error"), t("report.roadmap.log_weight_failed"));

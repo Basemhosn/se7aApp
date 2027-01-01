@@ -25,6 +25,7 @@ import {
 import { AdherenceRing } from "@/components/AdherenceRing";
 import { api } from "@/lib/api";
 import { markDayDirty } from "@/lib/calendarCache";
+import { writeWeightKg } from "@/lib/healthkit";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
 // Query keys for the Progress tab's 7 primary reads. Keyed by concern +
@@ -271,6 +272,7 @@ export default function Progress() {
     if (!w || w <= 0) return;
     setLogging(true);
     setLogErr("");
+    const measuredAt = new Date();
     try {
       await api("/api/weight", {
         method: "POST",
@@ -280,6 +282,7 @@ export default function Progress() {
         }),
       });
       markDayDirty();
+      void writeWeightKg(w, measuredAt);
       setWeight("");
       setBf("");
       await load(days);

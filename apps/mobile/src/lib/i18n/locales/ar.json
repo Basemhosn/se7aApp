@@ -46,6 +46,7 @@
     }
   },
   "home": {
+    "apple_health_about": "يستخدم Apple HealthKit. يقرأ SE7A وزنك ونسبة الدهون والخطوات والطاقة النشطة والمسافة ونبض القلب والتمارين والنوم من Apple Health، ويحفظ فيه قياسات الوزن التي تسجلها. أنت تختار ما تشاركه.",
     "resync_success_title": "تمت مزامنة Apple Health",
     "resync_success_body": "تم سحب أحدث بيانات الوزن والخطوات والتمارين والنوم.",
     "resync_auth_failed_title": "الصلاحية مطلوبة",

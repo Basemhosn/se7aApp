@@ -46,6 +46,7 @@
     }
   },
   "home": {
+    "apple_health_about": "Uses Apple HealthKit. SE7A reads your weight, body fat, steps, active energy, distance, heart rate, workouts and sleep from Apple Health, and saves the weigh-ins you log back to it. You choose what to share.",
     "resync_success_title": "Apple Health synced",
     "resync_success_body": "Latest weight, steps, workouts, and sleep pulled in.",
     "resync_auth_failed_title": "Health access needed",

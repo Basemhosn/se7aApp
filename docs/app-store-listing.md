@@ -125,6 +125,13 @@ Apple asks a series of yes/no questions. Answers:
 | Graphic sexual content and nudity | None |
 | Unrestricted web access | No |
 | Gambling and contests | No |
+| Parental controls | None |
+| Age assurance | None |
+| Health or wellness topics | Yes (calorie tracking, dieting advice) |
+
+SE7A asks for a birthdate to calculate calorie targets. It does not verify
+age or gate content by it, so "Age assurance" must stay None (App Review
+rejected the app over this on 31 Dec 2026, guideline 2.3.6).
 
 **Reasoning for "Medical/treatment information: Infrequent/Mild":**
 SE7A displays calorie estimates, body-fat ranges, and coaching advice
@@ -132,9 +139,8 @@ that touches on health topics. Every output includes disclaimers that
 it's not medical advice. Rating this "None" would be dishonest given
 the nutrition + fitness scope; "Frequent/Intense" would overstate it.
 
-**Expected rating:** 4+ (some apps in this category rate 17+ if they
-include harmful diet advice — SE7A explicitly refuses to for users
-under 16 or with BMI < 17, so 4+ is defensible).
+**Expected rating:** 9+ or higher, because health or wellness topics start
+at 9+. Medical/treatment information can raise it further.
 
 ---
 

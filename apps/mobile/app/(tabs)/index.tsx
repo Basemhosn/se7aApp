@@ -1855,8 +1855,8 @@ const WellnessPage = memo(function WellnessPage({
           </Text>
           <Text style={styles.placeholderNote}>
             {isArabic
-              ? "تأتي بيانات النوم من Oura أو Whoop. أضف تكاملاً من الإعدادات."
-              : "Sleep data comes from Oura or Whoop. Add an integration in Settings → Integrations."}
+              ? `تأتي بيانات النوم من ${Platform.OS === "ios" ? "Apple Health" : "Health Connect"} أو Oura أو Whoop. اربطها من الإعدادات.`
+              : `Sleep data comes from ${Platform.OS === "ios" ? "Apple Health" : "Health Connect"}, Oura or Whoop. Connect one in Settings.`}
           </Text>
         </View>
       )}
@@ -1900,6 +1900,13 @@ const ActivityPage = memo(function ActivityPage({
           </Text>
         </View>
       </View>
+      {Platform.OS === "ios" ? (
+        <Text style={styles.healthSource}>
+          {isArabic
+            ? "الخطوات والطاقة النشطة من Apple Health"
+            : "Steps and active energy from Apple Health"}
+        </Text>
+      ) : null}
       <View style={styles.waterCard}>
         <View style={styles.waterHead}>
           <Ionicons name="water" size={22} color={colors.mint} />
@@ -1939,13 +1946,13 @@ const ActivityPage = memo(function ActivityPage({
           onPress={data.onResyncHealth}
           accessibilityRole="button"
           accessibilityLabel={
-            isArabic ? "أعد مزامنة الصحة" : "Resync Apple Health"
+            isArabic ? "أعد مزامنة Apple Health" : "Resync Apple Health"
           }
           hitSlop={8}
         >
           <Ionicons name="refresh" size={14} color={colors.gold} />
           <Text style={styles.resyncInlineText}>
-            {isArabic ? "أعد مزامنة الصحة" : "Resync Apple Health"}
+            {isArabic ? "أعد مزامنة Apple Health" : "Resync Apple Health"}
           </Text>
         </Pressable>
       ) : null}
@@ -3532,6 +3539,13 @@ const styles = StyleSheet.create({
     height: 6,
     backgroundColor: colors.mint,
     borderRadius: 3,
+  },
+  healthSource: {
+    color: colors.dim,
+    fontFamily: font.body,
+    fontSize: 12,
+    textAlign: "center",
+    marginTop: spacing.sm,
   },
   resyncInline: {
     flexDirection: "row",

@@ -44,16 +44,20 @@ accessible without purchase.
 8. **Settings → Delete my account** (per your requirement §5.1.1) — hard
    deletes all user data from our DB + storage buckets.
 
-## HealthKit
+## HealthKit (Apple Health)
 
-SE7A auto-imports weight and body fat from Apple Health on first launch
-of the Home tab. Permission requested via standard iOS sheet. Purpose
-stated in Info.plist usage descriptions:
+Where to find it: **Settings → Apple Health & connections**. The Apple
+Health card says what is read and written. Tap **Enable** to see the iOS
+permission sheet. The same sheet appears on first launch of the Home tab.
 
-- `NSHealthShareUsageDescription`: "SE7A reads your weight and workout
-  history from Apple Health to keep your progress in sync."
-- `NSHealthUpdateUsageDescription`: "SE7A saves the weight check-ins
-  you log so they show up in Apple Health."
+- **Reads:** weight, body fat, steps, active energy, walking/running and
+  cycling distance, heart rate, workouts, sleep.
+- **Writes:** weight, when the user logs a weigh-in (Progress tab).
+- **Shown in:** Home → swipe to the Activity page (labelled "Steps and
+  active energy from Apple Health") and the Progress tab weight chart.
+
+CareKit is not used. Attach a screen recording from a physical iPhone
+showing these screens with every submission.
 
 ## Push notifications
 
