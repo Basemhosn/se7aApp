@@ -18,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/BackButton";
+import { BRAND_LOGO_WIDTH, BrandLogo } from "@/components/BrandLogo";
 import { api } from "@/lib/api";
 import { useAuth } from "@/auth/AuthContext";
 import {
@@ -251,9 +252,7 @@ export default function ConnectionsScreen() {
         <IntegrationRow
           provider="whoop"
           displayName="Whoop"
-          brandColor="#5a5a5a"
-          iconConnected="heart"
-          iconDisconnected="heart-outline"
+          logo="whoop"
           connectedLabel={isArabic ? "متصل" : "Connected"}
           disconnectedBlurb={
             isArabic
@@ -270,9 +269,7 @@ export default function ConnectionsScreen() {
         <IntegrationRow
           provider="oura"
           displayName="Oura"
-          brandColor="#7b6ef6"
-          iconConnected="ellipse"
-          iconDisconnected="ellipse-outline"
+          logo="oura"
           connectedLabel={isArabic ? "متصل" : "Connected"}
           disconnectedBlurb={
             isArabic
@@ -400,13 +397,17 @@ function HealthRow({ isArabic }: { isArabic: boolean }) {
   return (
     <View style={styles.healthCard}>
       <View style={styles.healthHeaderRow}>
-        <View style={styles.integIcon}>
-          <Ionicons
-            name={connected ? "heart" : "heart-outline"}
-            size={20}
-            color={connected ? colors.coral : colors.dim}
-          />
-        </View>
+        {Platform.OS === "ios" ? (
+          <BrandLogo brand="appleHealth" />
+        ) : (
+          <View style={styles.integIcon}>
+            <Ionicons
+              name={connected ? "heart" : "heart-outline"}
+              size={20}
+              color={connected ? colors.coral : colors.dim}
+            />
+          </View>
+        )}
         <View style={{ flex: 1 }}>
           <Text style={styles.integTitle}>{platformName}</Text>
           <Text style={styles.integMeta}>
@@ -576,6 +577,7 @@ function CardioToTargetRow({ isArabic }: { isArabic: boolean }) {
 
 function IntegrationRow({
   displayName,
+  logo,
   brandColor,
   iconConnected,
   iconDisconnected,
@@ -591,9 +593,11 @@ function IntegrationRow({
 }: {
   provider: Integration["provider"];
   displayName: string;
-  brandColor: string;
-  iconConnected: keyof typeof Ionicons.glyphMap;
-  iconDisconnected: keyof typeof Ionicons.glyphMap;
+  /** Official brand artwork. The icon props below are for providers without it. */
+  logo?: "whoop" | "oura";
+  brandColor?: string;
+  iconConnected?: keyof typeof Ionicons.glyphMap;
+  iconDisconnected?: keyof typeof Ionicons.glyphMap;
   connectedLabel: string;
   disconnectedBlurb: string;
   integration: Integration | undefined;
@@ -604,13 +608,22 @@ function IntegrationRow({
   isArabic: boolean;
   last?: boolean;
 }) {
+  const icon = logo ? (
+    <BrandLogo brand={logo} />
+  ) : (
+    <View style={styles.integIcon}>
+      <Ionicons
+        name={integration ? iconConnected : iconDisconnected}
+        size={20}
+        color={brandColor}
+      />
+    </View>
+  );
   if (integration) {
     return (
       <>
         <View style={styles.integRow}>
-          <View style={styles.integIcon}>
-            <Ionicons name={iconConnected} size={20} color={brandColor} />
-          </View>
+          {icon}
           <View style={{ flex: 1 }}>
             <Text style={styles.integTitle}>{displayName}</Text>
             <Text style={styles.integMeta}>
@@ -652,9 +665,7 @@ function IntegrationRow({
       disabled={!!busy}
       style={[styles.integRow, last && { borderBottomWidth: 0 }]}
     >
-      <View style={styles.integIcon}>
-        <Ionicons name={iconDisconnected} size={20} color={brandColor} />
-      </View>
+      {icon}
       <View style={{ flex: 1 }}>
         <Text style={styles.integTitle}>{displayName}</Text>
         <Text style={styles.integMeta}>{disconnectedBlurb}</Text>
@@ -927,6 +938,7 @@ const styles = StyleSheet.create({
   integIcon: {
     width: 40,
     height: 40,
+    marginHorizontal: (BRAND_LOGO_WIDTH - 40) / 2,
     borderRadius: 20,
     backgroundColor: colors.panel2,
     borderWidth: 1,
@@ -979,13 +991,14 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.dim,
     marginTop: spacing.sm,
-    marginLeft: 40 + spacing.md,
+    marginLeft: BRAND_LOGO_WIDTH + spacing.md,
   },
   healthActionRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: spacing.sm,
     marginTop: spacing.md,
-    marginLeft: 40 + spacing.md,
+    marginLeft: BRAND_LOGO_WIDTH + spacing.md,
   },
   healthActionBtn: {
     flexDirection: "row",
