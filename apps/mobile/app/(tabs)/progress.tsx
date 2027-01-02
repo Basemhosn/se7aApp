@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -14,7 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Btn } from "@/components/Btn";
 import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
 import { TrendChart } from "@/components/TrendChart";
@@ -26,6 +26,7 @@ import { AdherenceRing } from "@/components/AdherenceRing";
 import { api } from "@/lib/api";
 import { markDayDirty } from "@/lib/calendarCache";
 import { writeWeightKg } from "@/lib/healthkit";
+import { photoSource } from "@/lib/photoSource";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
 // Query keys for the Progress tab's 7 primary reads. Keyed by concern +
@@ -155,6 +156,8 @@ export default function Progress() {
   const { data: trend = null, isLoading: trendLoading } = useQuery({
     queryKey: QK_TREND(days),
     queryFn: () => api<TrendResponse>(`/api/weight/trend?days=${days}`),
+    // Keep the chart on screen while another range loads.
+    placeholderData: keepPreviousData,
   });
 
   const { data: adherence = null } = useQuery({
@@ -225,16 +228,16 @@ export default function Progress() {
   // refresh, 365D trend side-effect). Invalidates all 7 queries so the
   // next render pulls fresh data; React Query dedupes the refetches.
   const load = useCallback(
-    async (_d: number) => {
+    async (_d?: number, opts?: { cancelRefetch: boolean }) => {
       void _d;
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["progress", "trend"] }),
-        queryClient.invalidateQueries({ queryKey: QK_ADHERENCE }),
-        queryClient.invalidateQueries({ queryKey: QK_PRS }),
-        queryClient.invalidateQueries({ queryKey: QK_STREAK_PROGRESS }),
-        queryClient.invalidateQueries({ queryKey: QK_PHOTOS }),
-        queryClient.invalidateQueries({ queryKey: QK_MEASUREMENTS }),
-        queryClient.invalidateQueries({ queryKey: QK_PROJECTION }),
+        queryClient.invalidateQueries({ queryKey: ["progress", "trend"] }, opts),
+        queryClient.invalidateQueries({ queryKey: QK_ADHERENCE }, opts),
+        queryClient.invalidateQueries({ queryKey: QK_PRS }, opts),
+        queryClient.invalidateQueries({ queryKey: QK_STREAK_PROGRESS }, opts),
+        queryClient.invalidateQueries({ queryKey: QK_PHOTOS }, opts),
+        queryClient.invalidateQueries({ queryKey: QK_MEASUREMENTS }, opts),
+        queryClient.invalidateQueries({ queryKey: QK_PROJECTION }, opts),
       ]);
     },
     [queryClient]
@@ -244,10 +247,14 @@ export default function Progress() {
   // doesn't fire on tab switch. We invalidate on focus to get the
   // "data is fresh when you return to this tab" UX. Cached data
   // renders immediately; the refetch happens in the background.
+  // On the first focus the hooks above have just started fetching, so
+  // join those requests instead of cancelling and resending them.
+  const hasFocused = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      void load(days);
-    }, [days, load])
+      void load(undefined, { cancelRefetch: hasFocused.current });
+      hasFocused.current = true;
+    }, [load])
   );
 
   const saveGoalWeight = async () => {
@@ -676,7 +683,7 @@ function BodySubtab({
               p.url ? (
                 <Image
                   key={p.id}
-                  source={{ uri: p.url }}
+                  source={photoSource(p.url)}
                   style={styles.previewThumb}
                   contentFit="cover"
                   transition={120}

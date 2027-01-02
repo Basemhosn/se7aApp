@@ -1,9 +1,14 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import { Image } from "expo-image";
 import * as Sentry from "@sentry/react-native";
 import { supabase } from "@/lib/supabase";
 import { identify, resetAnalytics } from "@/lib/analytics";
+import { clearOptimisticLogItems } from "@/lib/calendarCache";
+import { clearHomeSnapshot } from "@/lib/homeSnapshot";
+import { clearCachedLedgers } from "@/lib/ledgerCache";
+import { queryClient } from "@/lib/queryClient";
 
 interface AuthState {
   loading: boolean;
@@ -13,6 +18,16 @@ interface AuthState {
 }
 
 const AuthCtx = createContext<AuthState | null>(null);
+
+/** Cached health data and photos must not carry over to the next account. */
+function clearLocalUserData(): void {
+  queryClient.clear();
+  clearOptimisticLogItems();
+  void clearCachedLedgers();
+  void clearHomeSnapshot();
+  void Image.clearMemoryCache().catch(() => {});
+  void Image.clearDiskCache().catch(() => {});
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -36,7 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (mounted) setLoading(false);
       });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === "SIGNED_OUT") clearLocalUserData();
       setSession(s);
     });
     return () => {

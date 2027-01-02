@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   Easing,
@@ -317,7 +317,9 @@ export default function Coach() {
   );
 }
 
-function Bubble({
+// Memoised so a streamed reply or a keystroke doesn't re-render the whole
+// conversation, only the message that changed.
+const Bubble = memo(function Bubble({
   msg,
   groupWithPrev,
 }: {
@@ -369,7 +371,7 @@ function Bubble({
       <View style={{ flex: 1 }}>{bubble}</View>
     </View>
   );
-}
+});
 
 function TypingDots() {
   const [a] = useState(new Animated.Value(0));
