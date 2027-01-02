@@ -75,6 +75,8 @@ export function AiConsentPrompt() {
           <LegalLinks />
         </ScrollView>
         <View style={styles.actions}>
+          {/* Apple asks that the app itself says who receives the data. */}
+          <Text style={styles.providers}>{t("ai_consent.providers")}</Text>
           <Btn label={t("ai_consent.allow")} onPress={() => answer(true)} />
           <Btn
             variant="ghost"
@@ -111,6 +113,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     color: colors.dim,
+  },
+  providers: {
+    fontFamily: font.body,
+    fontSize: 12,
+    color: colors.dim,
+    textAlign: "center",
   },
   actions: {
     paddingHorizontal: spacing.lg,
