@@ -132,13 +132,11 @@ export default function Home() {
   // The user object is replaced on every token refresh. Depend on the id so
   // that doesn't reload the screen.
   const userId = user?.id;
-  const { ent, loading: entLoading } = useEntitlement();
+  const { ent, known: entKnown } = useEntitlement();
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language === "ar";
   // Until the plan is first known, don't show a Pro user the "Free" pill.
-  const entKnown = useRef(false);
-  if (!entLoading) entKnown.current = true;
-  const isPro = ent.is_pro || !entKnown.current;
+  const isPro = ent.is_pro || !entKnown;
   usePushRegistration();
   useNotificationDeepLinks();
   useHealthSync(user?.id);

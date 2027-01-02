@@ -47,6 +47,9 @@ const FREE: Entitlement = {
 interface EntitlementState {
   ent: Entitlement;
   loading: boolean;
+  /** False until this user's plan has been looked up once. `ent` reads as
+   *  free before then, so don't show free-plan UI on the strength of it. */
+  known: boolean;
   refresh: () => Promise<void>;
   optimisticProFromRc: () => Promise<void>;
 }
@@ -57,6 +60,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [ent, setEnt] = useState<Entitlement>(FREE);
   const [loading, setLoading] = useState(true);
+  const [known, setKnown] = useState(false);
 
   useEffect(() => {
     try {
@@ -69,6 +73,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
     } else {
       resetRc().catch(() => {});
       setEnt(FREE);
+      setKnown(false);
       setLoading(false);
     }
   }, [user?.id]);
@@ -93,6 +98,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
       next.status = next.status === "inactive" ? "active" : next.status;
     }
     setEnt(next);
+    setKnown(true);
     setLoading(false);
   }, [user?.id]);
 
@@ -115,7 +121,7 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
   }, [user?.id, refresh]);
 
   return (
-    <EntCtx.Provider value={{ ent, loading, refresh, optimisticProFromRc }}>
+    <EntCtx.Provider value={{ ent, loading, known, refresh, optimisticProFromRc }}>
       {children}
     </EntCtx.Provider>
   );
