@@ -358,13 +358,15 @@ export async function GET(request: Request) {
   // ── Coach roast (cached) ─────────────────────────────────────────
 
   const cacheKey = `wrapped_roast:${user.id}:${weekStart}`;
+  // The app passes ai=0 when the user hasn't allowed AI data sharing.
+  const aiAllowed = new URL(request.url).searchParams.get("ai") !== "0";
   let roast: string | null = null;
   try {
-    roast = (await redis.get(cacheKey)) as string | null;
+    if (aiAllowed) roast = (await redis.get(cacheKey)) as string | null;
   } catch {
     /* redis down; continue without cache */
   }
-  if (!roast && hasAnyData) {
+  if (aiAllowed && !roast && hasAnyData) {
     roast = await buildRoast({
       name: profile?.display_name ?? null,
       week_start: weekStart,

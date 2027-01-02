@@ -12,6 +12,7 @@ import { BackButton } from "@/components/BackButton";
 import { ConfidencePill } from "@/components/Pill";
 import { MacroStrip } from "@/components/MacroStrip";
 import { api, apiUpload, RateLimitedError, rateLimitMessage } from "@/lib/api";
+import { ensureAiConsent } from "@/lib/aiConsent";
 import { track } from "@/lib/analytics";
 import { markDayDirty, pushOptimisticLogItems } from "@/lib/calendarCache";
 import {
@@ -258,6 +259,11 @@ export default function PlateScan() {
     // the store, navigate to Home immediately, and let the AI call
     // run in background. Home renders a card for each pending entry;
     // tapping a "ready" one hops back here with ?resume=<localId>.
+    // Ask for AI permission here, before the scan is queued and we leave.
+    if (!(await ensureAiConsent())) {
+      Alert.alert(t("ai_consent.title"), t("ai_consent.blocked"));
+      return;
+    }
     const localId = registerScan(resized.uri);
     track("scan_started", { kind: "plate" });
     router.replace("/");

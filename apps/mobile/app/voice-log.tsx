@@ -21,6 +21,7 @@ import {
   RateLimitedError,
   rateLimitMessage,
 } from "@/lib/api";
+import { ensureAiConsent } from "@/lib/aiConsent";
 import { showRateLimitAlert } from "@/lib/rateLimitAlert";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { markDayDirty, pushOptimisticLogItems } from "@/lib/calendarCache";
@@ -140,6 +141,11 @@ export default function VoiceLog() {
 
   const startRecording = useCallback(async () => {
     setErr("");
+    // Ask before recording, so nobody records a clip we can't process.
+    if (!(await ensureAiConsent())) {
+      setErr(t("ai_consent.blocked"));
+      return;
+    }
     try {
       const perm = await Audio.requestPermissionsAsync();
       if (!perm.granted) {

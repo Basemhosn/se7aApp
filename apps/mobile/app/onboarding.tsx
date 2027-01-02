@@ -28,6 +28,7 @@ import type {
   PurchasesPackage,
 } from "@/lib/rc";
 import { Screen } from "@/components/Screen";
+import { LegalLinks } from "@/components/LegalLinks";
 import { Btn } from "@/components/Btn";
 import { Wordmark } from "@/components/Wordmark";
 import { useEntitlement } from "@/lib/EntitlementContext";
@@ -1115,7 +1116,18 @@ export default function Onboarding() {
         p.product.identifier.toLowerCase().includes("monthly")
       ) ??
       offering?.availablePackages.find((p) => p.packageType === "MONTHLY");
-    const priceString = annual?.product.priceString ?? monthly?.product.priceString ?? "";
+    // Title, price and length of what startTrial buys. Apple requires all
+    // three wherever a subscription is sold.
+    const isArabic = i18n.language === "ar";
+    const priceLine = annual
+      ? isArabic
+        ? `SE7A Pro سنوي · ${annual.product.priceString} / سنة بعد التجربة`
+        : `SE7A Pro Annual · ${annual.product.priceString} / year after the trial`
+      : monthly
+        ? isArabic
+          ? `SE7A Pro شهري · ${monthly.product.priceString} / شهر بعد التجربة`
+          : `SE7A Pro Monthly · ${monthly.product.priceString} / month after the trial`
+        : "";
     return (
       <OnboardingShell
         progress={1}
@@ -1165,9 +1177,10 @@ export default function Onboarding() {
               onPress={() => {}}
             />
           </View>
-          {priceString ? (
-            <Text style={styles.trialPriceV2}>{priceString}</Text>
+          {priceLine ? (
+            <Text style={styles.trialPriceV2}>{priceLine}</Text>
           ) : null}
+          <LegalLinks />
           {!!err && <Text style={styles.err}>{err}</Text>}
         </View>
       </OnboardingShell>

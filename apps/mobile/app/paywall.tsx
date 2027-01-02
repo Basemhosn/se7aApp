@@ -13,6 +13,7 @@ import type { PurchasesOffering, PurchasesPackage } from "@/lib/rc";
 import { Screen } from "@/components/Screen";
 import { Btn } from "@/components/Btn";
 import { BackButton } from "@/components/BackButton";
+import { LegalLinks } from "@/components/LegalLinks";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { track } from "@/lib/analytics";
 import {
@@ -21,6 +22,7 @@ import {
   purchasePackage,
   restorePurchases,
 } from "@/lib/rc";
+import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
 type PackageKey = "annual" | "monthly";
@@ -323,6 +325,7 @@ export default function Paywall() {
           </Text>
         </>
       )}
+      <LegalLinks />
     </Screen>
   );
 }
@@ -398,7 +401,7 @@ interface Benefit {
 }
 
 function BENEFITS(isArabic: boolean, feature: string | undefined): Benefit[] {
-  const all: Benefit[] = [
+  const all = [
     {
       key: "meal_plan",
       title: isArabic ? "خطط وجبات أسبوعية" : "Weekly meal plans",
@@ -441,7 +444,7 @@ function BENEFITS(isArabic: boolean, feature: string | undefined): Benefit[] {
         ? "PPL، الشد المنزلي، تحمّل، Full Body، وأكثر."
         : "PPL, home cutting, endurance, full body, and more.",
     },
-  ];
+  ].filter((b) => b.key !== "programs" || WORKOUTS_ENABLED) as Benefit[];
   // Float the triggering feature to the top so the user's intent is
   // reflected in the first bullet — "you came here for X, here's X first."
   if (!feature) return all;
