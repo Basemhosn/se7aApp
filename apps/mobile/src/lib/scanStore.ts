@@ -99,7 +99,18 @@ async function hydrate(): Promise<void> {
  * We never mutate a scan the user has already dismissed (removed from
  * the store), and we never revert a "ready" back to earlier states.
  */
-export async function reconcileFromServer(): Promise<void> {
+export function reconcileFromServer(): Promise<void> {
+  // Share one run between overlapping callers (poll, focus, push), so a
+  // finished scan is only handled and counted once.
+  reconcileInFlight ??= reconcileOnce().finally(() => {
+    reconcileInFlight = null;
+  });
+  return reconcileInFlight;
+}
+
+let reconcileInFlight: Promise<void> | null = null;
+
+async function reconcileOnce(): Promise<void> {
   const pending = scans.filter(
     (s) =>
       (s.status === "uploading" || s.status === "analyzing") && !!s.scanId

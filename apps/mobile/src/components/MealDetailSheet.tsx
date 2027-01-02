@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -16,9 +15,11 @@ import {
 // events before the ScrollView could claim them for scrolling —
 // which is why the sheet rendered but refused to scroll down to
 // the Delete button.
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import type { MealItemRow } from "@/types";
 import * as haptics from "@/lib/haptics";
+import { photoSource } from "@/lib/photoSource";
 import { colors, font, radius, spacing } from "@/lib/theme";
 import { scoreDay } from "@/lib/healthScore";
 import { HealthScorePill } from "@/components/HealthScorePill";
@@ -351,7 +352,7 @@ export function MealDetailSheet({
 
               {primary.photo_url ? (
                 <Image
-                  source={{ uri: primary.photo_url }}
+                  source={photoSource(primary.photo_url)}
                   style={styles.hero}
                 />
               ) : (

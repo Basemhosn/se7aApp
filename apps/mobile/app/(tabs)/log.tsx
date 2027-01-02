@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -16,6 +16,8 @@ import { api } from "@/lib/api";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { SkeletonMealRow } from "@/components/Skeleton";
 import type { LedgerDayResponse } from "@/types";
+import { localDayIso, readCachedLedger } from "@/lib/ledgerCache";
+import { photoSource } from "@/lib/photoSource";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
 /**
@@ -36,12 +38,24 @@ export default function Log() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
+  // First visit: show the day Home already saved instead of a skeleton,
+  // unless the server has answered first.
+  const hasServerLedger = useRef(false);
+  useEffect(() => {
+    void readCachedLedger(localDayIso()).then((cached) => {
+      if (!cached || hasServerLedger.current) return;
+      setLedger(cached);
+      setLoading(false);
+    });
+  }, []);
+
   const load = useCallback(async () => {
     try {
       const tzOffsetMin = -new Date().getTimezoneOffset();
       const today = await api<LedgerDayResponse>(
         `/api/ledger/today?tz_offset_min=${tzOffsetMin}`
       );
+      hasServerLedger.current = true;
       setLedger(today);
       setLoadErr(null);
     } catch (e) {
@@ -191,7 +205,7 @@ export default function Log() {
               >
                 {it.photo_url ? (
                   <Image
-                    source={{ uri: it.photo_url }}
+                    source={photoSource(it.photo_url)}
                     style={styles.thumb}
                     contentFit="cover"
                     transition={120}

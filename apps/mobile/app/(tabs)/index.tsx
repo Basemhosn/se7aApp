@@ -61,7 +61,9 @@ import {
 } from "@/lib/scanStore";
 import * as haptics from "@/lib/haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { readCachedLedger, writeCachedLedger } from "@/lib/ledgerCache";
+import { restoreHomeSnapshot, saveHomeSnapshot } from "@/lib/homeSnapshot";
+import { localDayIso, readCachedLedger, writeCachedLedger } from "@/lib/ledgerCache";
+import { photoSource } from "@/lib/photoSource";
 import {
   homeKeys,
   useCardioToday,
@@ -127,10 +129,16 @@ const SWIPE_THRESHOLD = 60;
 
 export default function Home() {
   const { user } = useAuth();
-  const { ent } = useEntitlement();
+  // The user object is replaced on every token refresh. Depend on the id so
+  // that doesn't reload the screen.
+  const userId = user?.id;
+  const { ent, loading: entLoading } = useEntitlement();
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language === "ar";
-  const isPro = ent.is_pro;
+  // Until the plan is first known, don't show a Pro user the "Free" pill.
+  const entKnown = useRef(false);
+  if (!entLoading) entKnown.current = true;
+  const isPro = ent.is_pro || !entKnown.current;
   usePushRegistration();
   useNotificationDeepLinks();
   useHealthSync(user?.id);
@@ -236,7 +244,7 @@ export default function Home() {
 
   // Fallback polling for any scan still in flight — safety net for
   // when the push notification is dropped (no permission, offline,
-  // OS-level suppression). Reconciles server-side status every 5s
+  // OS-level suppression). Reconciles server-side status every 2.5s
   // until nothing's pending. The reconcile itself is a no-op when
   // the list is empty, so this stays cheap.
   const hasPending = pendingScans.some(
@@ -246,13 +254,29 @@ export default function Home() {
     if (!hasPending) return;
     const id = setInterval(() => {
       void reconcileScansFromServer();
-    }, 5000);
+    }, 2500);
     return () => clearInterval(id);
   }, [hasPending]);
 
-  const viewDateIso = useMemo(() => isoOffset(viewOffset), [viewOffset]);
+  // Today's date, so that the screen moves on when the app is reopened
+  // after midnight.
+  const [todayIso, setTodayIso] = useState(() => localDayIso(0));
+  const viewDateIso = useMemo(
+    () => localDayIso(viewOffset),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [viewOffset, todayIso]
+  );
+  const viewDateRef = useRef(viewDateIso);
+  viewDateRef.current = viewDateIso;
+  // The day whose server ledger is on screen; a cached copy that is read
+  // late must not replace it.
+  const serverLedgerDate = useRef<string | null>(null);
   const isToday = viewOffset === 0;
-  const dateStrip = useMemo(() => buildDateStrip(viewOffset), [viewOffset]);
+  const dateStrip = useMemo(
+    () => buildDateStrip(viewOffset),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [viewOffset, todayIso]
+  );
 
   // ── Secondary endpoint hooks ─────────────────────────────────────
   // React Query caches each of these across unmounts (10 min), so
@@ -289,7 +313,7 @@ export default function Home() {
 
   // ── Anniversary badge check ──────────────────────────────────────
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     api<{
       badges: { key: string; earned_at: string | null; seen: boolean }[];
     }>("/api/badges")
@@ -304,7 +328,7 @@ export default function Home() {
         }
       })
       .catch(() => {});
-  }, [user]);
+  }, [userId]);
 
   const dismissAnniversary = useCallback(async () => {
     if (!anniversary) return;
@@ -326,8 +350,14 @@ export default function Home() {
   // loading spinner dismisses once profile + ledger (the critical path)
   // have landed; everything else — water, streaks, sleep, cardio, report
   // metadata, HealthKit — streams in independently.
-  const load = useCallback(async () => {
-    if (!user) return;
+  //
+  // `secondary` says what to do with the React Query reads: "refetch" them,
+  // "join" requests that are already running, or "skip" them because only
+  // the viewed date changed and they don't depend on it.
+  const load = useCallback(async (
+    secondary: "refetch" | "join" | "skip" = "refetch"
+  ) => {
+    if (!userId) return;
     const tzOffsetMin = -new Date().getTimezoneOffset();
     const ledgerPath = isToday
       ? `/api/ledger/today?tz_offset_min=${tzOffsetMin}`
@@ -340,7 +370,7 @@ export default function Home() {
       supabase
         .from("profiles")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .maybeSingle()
     )
       .then(({ data }) => {
@@ -357,6 +387,13 @@ export default function Home() {
     // logic stays contiguous.
     const ledgerPromise: Promise<void> = api<LedgerDayResponse>(ledgerPath)
       .then((ledgerRes) => {
+        // The user moved to another day while this was loading. Keep the
+        // result for when they return, but don't show it under that day.
+        if (viewDateRef.current !== viewDateIso) {
+          writeCachedLedger(viewDateIso, ledgerRes);
+          return;
+        }
+        serverLedgerDate.current = viewDateIso;
         const pending = isToday ? peekOptimisticLogItems() : [];
         if (pending.length > 0) {
           // Dedup by scan_id FIRST (plate/menu scans carry one through
@@ -424,7 +461,12 @@ export default function Home() {
     // hooks above). Invalidate on refresh so pull-to-refresh stays
     // honest; React Query returns cached data instantly and refetches
     // in the background.
-    queryClient.invalidateQueries({ queryKey: ["home"] });
+    if (secondary !== "skip") {
+      queryClient.invalidateQueries(
+        { queryKey: ["home"] },
+        { cancelRefetch: secondary === "refetch" }
+      );
+    }
 
     // Live-read HealthKit for the visible day so numbers match Apple
     // Health exactly. `getDailyStepCountSamples` with `period: 1440`
@@ -438,6 +480,7 @@ export default function Home() {
           ])
       )
         .then(([steps, activeKcal]) => {
+          if (viewDateRef.current !== viewDateIso) return;
           setLiveToday({ steps, activeKcal });
         })
         .catch(() => {
@@ -452,10 +495,14 @@ export default function Home() {
     // into its own state slice after this point.
     await Promise.all([profilePromise, ledgerPromise]);
     setLoading(false);
-  }, [user, isToday, viewDateIso]);
+  }, [userId, isToday, viewDateIso]);
 
+  const focusedRef = useRef(false);
+  const lastFocusDate = useRef<string | null>(null);
   useFocusEffect(
     useCallback(() => {
+      focusedRef.current = true;
+      setTodayIso(localDayIso(0));
       // Optimistic pre-merge so a returning user sees their just-logged
       // meal within a frame — before load() completes. load() then does
       // its own merge against the fresh server response and clears the
@@ -467,19 +514,54 @@ export default function Home() {
           prev ? mergePendingIntoLedger(prev, pending) : prev
         );
       }
-      load();
+      // This also runs when the viewed date changes, because load does.
+      const last = lastFocusDate.current;
+      lastFocusDate.current = viewDateIso;
+      load(last === null ? "join" : last === viewDateIso ? "refetch" : "skip");
       // Pull server state for any plate scans that were in flight when
       // the app was closed. Push notifications also handle this path,
       // but a user who denied push permission (or opened the app before
       // the push arrived) still gets their result.
       void reconcileScansFromServer();
+      return () => {
+        focusedRef.current = false;
+      };
     }, [load])
   );
 
-  // Date-strip changes must re-fetch. useFocusEffect only fires on
-  // focus events, so tapping "tomorrow" (or any other day) used to
-  // leave the ring showing the previously-loaded day's data.
-  // Ref guards the initial mount — useFocusEffect handles that case.
+  // Reopening the app: refresh if it was away for a while or the date has
+  // changed. Leaving it: save what's on screen for the next cold start.
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  useEffect(() => {
+    let leftAt: number | null = null;
+    let leftDay = localDayIso(0);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        leftAt = Date.now();
+        leftDay = localDayIso(0);
+        if (userId && profileRef.current) {
+          void saveHomeSnapshot(userId, leftDay, profileRef.current);
+        }
+        return;
+      }
+      if (state !== "active" || leftAt === null) return;
+      const away = Date.now() - leftAt;
+      leftAt = null;
+      if (leftDay !== localDayIso(0)) {
+        // Changes viewDateIso, which reloads the ledger for the new day.
+        setTodayIso(localDayIso(0));
+        void queryClient.invalidateQueries({ queryKey: ["home"] });
+      } else if (focusedRef.current && away > 5 * 60_000) {
+        void load();
+      }
+    });
+    return () => sub.remove();
+  }, [userId, load]);
+
+  // Date-strip changes: the focus effect above re-runs and fetches the new
+  // day; this paints the saved copy of it in the meantime.
+  // Ref guards the initial mount, which has its own cache read below.
   const initialDateMountRef = useRef(true);
   useEffect(() => {
     if (initialDateMountRef.current) {
@@ -489,22 +571,30 @@ export default function Home() {
     // Instead of clearing to null (which flashes a spinner), paint the
     // cached ledger for the new date if we have one. The fresh fetch
     // via load() replaces it shortly after.
+    serverLedgerDate.current = null;
     void readCachedLedger(viewDateIso).then((cached) => {
-      if (cached) setLedger(cached);
-      else setLedger(null);
+      if (viewDateRef.current !== viewDateIso) return;
+      if (serverLedgerDate.current === viewDateIso) return;
+      setLedger(cached);
     });
-    load();
-  }, [viewDateIso, load]);
+  }, [viewDateIso]);
 
   // Mount-time cache read: paint the last-known ledger for today before
   // useFocusEffect's load() even starts. First frame of a cold-open now
   // shows the ring + meals instead of a loading spinner.
   useEffect(() => {
-    void readCachedLedger(viewDateIso).then((cached) => {
-      if (cached) {
-        setLedger(cached);
-        setLoading(false);
-      }
+    if (!userId) return;
+    void Promise.all([
+      readCachedLedger(viewDateIso),
+      restoreHomeSnapshot(userId, viewDateIso),
+    ]).then(([cached, savedProfile]) => {
+      if (savedProfile) setProfile((p) => p ?? savedProfile);
+      if (viewDateRef.current !== viewDateIso) return;
+      if (!cached || serverLedgerDate.current === viewDateIso) return;
+      setLedger(cached);
+      // Without the profile the ring would show a default target and then
+      // jump, so keep the skeleton until it arrives.
+      if (savedProfile) setLoading(false);
     });
     // Intentionally one-shot on mount; date changes are handled by the
     // effect above.
@@ -1022,8 +1112,9 @@ export default function Home() {
           }
           markDayDirty();
           // Final reconcile against server. If server drifted (silent
-          // RLS block, etc.), this brings the UI back to truth.
-          await load();
+          // RLS block, etc.), this brings the UI back to truth. The server
+          // has confirmed the delete, so the sheet needn't wait for it.
+          void load();
         }}
         onEditPortion={async (itemId, scale, portionEstimate) => {
           // Optimistic rescale: multiply the targeted row's macros by
@@ -1127,7 +1218,7 @@ export default function Home() {
             throw e;
           }
           markDayDirty();
-          await load();
+          void load();
         }}
         isArabic={isArabic}
       />
@@ -2129,7 +2220,7 @@ const MealRow = memo(function MealRow({
     >
       {group.photoUrl ? (
         <Image
-          source={{ uri: group.photoUrl }}
+          source={photoSource(group.photoUrl)}
           style={styles.mealItemThumb}
           contentFit="cover"
           transition={120}
@@ -2873,12 +2964,6 @@ function groupMealItems(items: MealItemRow[]): MealGroup[] {
     }
   }
   return groups;
-}
-
-function isoOffset(offsetDays: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
 }
 
 function capitalize(s: string): string {

@@ -1,5 +1,5 @@
 {
-  "regions": ["bom1"],
+  "regions": ["hnd1"],
   "crons": [
     {
       "path": "/api/cron/notifications-hourly",

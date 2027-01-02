@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ActionSheetIOS,
   Alert,
@@ -68,8 +68,12 @@ export default function More() {
     week_index: number;
     total_weeks: number;
   } | null>(null);
+  // Reuse a signed URL until shortly before it expires. A new one on every
+  // visit made the picture reload and flash.
+  const signedAvatar = useRef<{ path: string; at: number } | null>(null);
+  const userId = user?.id;
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     const tzOffsetMin = -new Date().getTimezoneOffset();
     const [
       { data: profileData },
@@ -81,7 +85,7 @@ export default function More() {
       supabase
         .from("profiles")
         .select("*")
-        .eq("user_id", user.id)
+        .eq("user_id", userId)
         .maybeSingle(),
       api<StreakResponse>(
         `/api/streaks?tz_offset_min=${tzOffsetMin}`
@@ -115,19 +119,25 @@ export default function More() {
     // this runs on every Home focus rather than caching.
     const path = (profileData as { avatar_url?: string | null } | null)
       ?.avatar_url;
+    const signed = signedAvatar.current;
+    if (path && signed?.path === path && Date.now() - signed.at < 50 * 60_000) {
+      return;
+    }
+    signedAvatar.current = null;
     if (path) {
       try {
         const { data } = await supabase.storage
           .from("profile-pics")
           .createSignedUrl(path, 3600);
         setAvatarUrl(data?.signedUrl ?? null);
+        if (data?.signedUrl) signedAvatar.current = { path, at: Date.now() };
       } catch {
         setAvatarUrl(null);
       }
     } else {
       setAvatarUrl(null);
     }
-  }, [user]);
+  }, [userId]);
 
   const pickAndUploadAvatar = useCallback(
     async (source: "camera" | "library") => {
@@ -208,6 +218,7 @@ export default function More() {
           throw new Error("signed URL missing from storage response");
         }
         setAvatarUrl(data.signedUrl);
+        signedAvatar.current = { path, at: Date.now() };
       } catch (e) {
         Alert.alert(
           isArabic ? "فشل الرفع" : "Upload failed",
@@ -242,6 +253,7 @@ export default function More() {
             .from("profiles")
             .update({ avatar_url: null })
             .eq("user_id", user.id);
+          signedAvatar.current = null;
           setAvatarUrl(null);
         } catch {
           /* silent — user can retry */
@@ -284,10 +296,6 @@ export default function More() {
       load();
     }, [load])
   );
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const displayName =
     profile?.display_name || user?.email?.split("@")[0] || "SE7A";

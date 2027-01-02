@@ -25,8 +25,30 @@ interface CachedEntry {
   ledger: LedgerDayResponse;
 }
 
+/**
+ * YYYY-MM-DD in the device's own timezone. Not toISOString(), which is the
+ * UTC date: in the Gulf that is still yesterday until 4am.
+ */
+export function localDayIso(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function storageKey(dateIso: string): string {
   return `${STORAGE_PREFIX}:${dateIso}`;
+}
+
+/** Remove every cached day, so the next account on this device starts clean. */
+export async function clearCachedLedgers(): Promise<void> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    await AsyncStorage.multiRemove(
+      keys.filter((k) => k.startsWith(`${STORAGE_PREFIX}:`))
+    );
+  } catch {
+    /* entries also expire after TTL_MS */
+  }
 }
 
 /** Non-blocking read — never throws; returns null on miss or stale. */

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { Image } from "expo-image";
 import { useFocusEffect } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import * as ImageManipulator from "expo-image-manipulator";
@@ -17,6 +17,7 @@ import { Screen } from "@/components/Screen";
 import { Btn } from "@/components/Btn";
 import { BackButton } from "@/components/BackButton";
 import { api, apiUpload } from "@/lib/api";
+import { photoSource } from "@/lib/photoSource";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
 type Angle = "front" | "side" | "back";
@@ -258,7 +259,11 @@ export default function ProgressPhotos() {
                     style={styles.thumbCard}
                   >
                     {p.url ? (
-                      <Image source={{ uri: p.url }} style={styles.thumb} />
+                      <Image
+                        source={photoSource(p.url)}
+                        cachePolicy="memory"
+                        style={styles.thumb}
+                      />
                     ) : (
                       <View style={[styles.thumb, styles.thumbPlaceholder]} />
                     )}
@@ -336,7 +341,11 @@ function ComparePane({ photo, label }: { photo: Photo; label: string }) {
   return (
     <View style={styles.comparePane}>
       {photo.url ? (
-        <Image source={{ uri: photo.url }} style={styles.compareImg} />
+        <Image
+          source={photoSource(photo.url)}
+          cachePolicy="memory"
+          style={styles.compareImg}
+        />
       ) : (
         <View style={[styles.compareImg, styles.thumbPlaceholder]} />
       )}
