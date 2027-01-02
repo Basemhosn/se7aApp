@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getRouteClient } from "@/lib/supabase/server";
 import { weightLogSchema } from "@/lib/schemas/profile";
 import { ageFromBirthdate, computeTargets } from "@/lib/macros";
+import { applyCustomTargets, readCustomTargets } from "@/lib/customTargets";
 
 export async function POST(request: Request) {
   const supabase = getRouteClient(request);
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
   const { data: profile } = await supabase
     .from("profiles")
     .select(
-      "sex, birthdate, height_cm, activity_level, goal, goal_rate_kg_per_week"
+      "sex, birthdate, height_cm, activity_level, goal, goal_rate_kg_per_week, onboarding_meta"
     )
     .eq("user_id", user.id)
     .single();
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, retuned: false });
   }
 
-  const targets = computeTargets({
+  const computed = computeTargets({
     sex: profile.sex,
     age: ageFromBirthdate(profile.birthdate),
     height_cm: Number(profile.height_cm),
@@ -54,6 +55,11 @@ export async function POST(request: Request) {
     goal_rate_kg_per_week: Number(profile.goal_rate_kg_per_week),
     body_fat_pct: input.body_fat_pct,
   });
+  // Keep any target the user set by hand in Edit goals.
+  const targets = {
+    ...computed,
+    ...applyCustomTargets(computed, readCustomTargets(profile.onboarding_meta)),
+  };
 
   const { error: updErr } = await supabase
     .from("profiles")

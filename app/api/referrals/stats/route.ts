@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRouteClient } from "@/lib/supabase/server";
+import { getAdminClient, getRouteClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
@@ -16,6 +16,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  // Row-level security hides other people's profiles and the referred
+  // side's rewards from the caller, so those two reads use the admin
+  // client. Both are filtered to the signed-in user.
+  const admin = getAdminClient();
+
   // Beneficiary lookup covers both roles (symmetric rewards):
   //   role='referrer' → beneficiary = referrer_user_id
   //   role='referred' → beneficiary = referred_user_id
@@ -30,7 +35,7 @@ export async function GET(request: Request) {
       .select("referral_code, display_name")
       .eq("user_id", user.id)
       .maybeSingle(),
-    supabase
+    admin
       .from("profiles")
       .select("user_id", { count: "exact", head: true })
       .eq("referred_by", user.id),
@@ -39,7 +44,7 @@ export async function GET(request: Request) {
       .select("days_granted, applied_at")
       .eq("referrer_user_id", user.id)
       .eq("role", "referrer"),
-    supabase
+    admin
       .from("referral_rewards")
       .select("days_granted, applied_at")
       .eq("referred_user_id", user.id)

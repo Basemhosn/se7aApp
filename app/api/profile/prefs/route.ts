@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getRouteClient } from "@/lib/supabase/server";
+import {
+  TARGET_KEYS,
+  computeTargetsForProfile,
+  readCustomTargets,
+  resolveTargetEdit,
+  withCustomTargets,
+} from "@/lib/customTargets";
 
 export const runtime = "nodejs";
 
@@ -81,13 +88,31 @@ export async function POST(request: Request) {
   if (parsed.data.add_cardio_to_target !== undefined) {
     patch.add_cardio_to_target = parsed.data.add_cardio_to_target;
   }
-  for (const k of [
-    "daily_kcal_target",
-    "daily_protein_g",
-    "daily_carb_g",
-    "daily_fat_g",
-  ] as const) {
-    if (parsed.data[k] !== undefined) patch[k] = parsed.data[k];
+  if (TARGET_KEYS.some((k) => parsed.data[k] !== undefined)) {
+    const { data: profile, error: readErr } = await supabase
+      .from("profiles")
+      .select(
+        "sex, birthdate, height_cm, weight_kg, activity_level, goal, goal_rate_kg_per_week, daily_kcal_target, daily_protein_g, daily_carb_g, daily_fat_g, onboarding_meta"
+      )
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (readErr || !profile) {
+      return NextResponse.json(
+        { error: "profile_not_found", details: readErr?.message },
+        { status: readErr ? 500 : 404 }
+      );
+    }
+    const edit = resolveTargetEdit({
+      input: parsed.data,
+      stored: profile,
+      custom: readCustomTargets(profile.onboarding_meta),
+      computed: computeTargetsForProfile(profile),
+    });
+    Object.assign(patch, edit.values);
+    patch.onboarding_meta = withCustomTargets(
+      profile.onboarding_meta,
+      edit.custom
+    );
   }
   if (parsed.data.notification_prefs) {
     const { data: current } = await supabase

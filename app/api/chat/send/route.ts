@@ -30,7 +30,9 @@ export async function POST(request: Request) {
 
   // Same rate limits as scans — chat is a paid Claude call.
   const rl = await checkScanLimits(user.id, { isPro: true });
-  if (!rl.ok) return rateLimitedResponse(rl);
+  if (!rl.ok) {
+    return rateLimitedResponse(rl, { chatLocale: localeFromRequest(request) });
+  }
 
   const json = await request.json().catch(() => null);
   const parsed = sendMessageSchema.safeParse(json);

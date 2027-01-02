@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getRouteClient } from "@/lib/supabase/server";
 import { onboardingSchema } from "@/lib/schemas/profile";
 import { ageFromBirthdate, computeTargets } from "@/lib/macros";
+import { withCustomTargets } from "@/lib/customTargets";
 
 export async function POST(request: Request) {
   const supabase = getRouteClient(request);
@@ -54,19 +55,21 @@ export async function POST(request: Request) {
     daily_fat_g: targets.daily_fat_g,
     onboarded_at: new Date().toISOString(),
   };
-  // Merge onboarding_meta on top of whatever's already stored so
-  // callers can send only the keys they want to update.
-  if (input.onboarding_meta) {
-    const { data: existing } = await supabase
-      .from("profiles")
-      .select("onboarding_meta")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    updatePayload.onboarding_meta = {
-      ...((existing?.onboarding_meta as Record<string, unknown>) ?? {}),
-      ...input.onboarding_meta,
-    };
-  }
+  // Merge onboarding_meta on top of whatever's already stored so callers
+  // can send only the keys they want to update. Onboarding sets fresh
+  // targets, so hand-set ones from an earlier run are dropped.
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select("onboarding_meta")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  updatePayload.onboarding_meta = {
+    ...withCustomTargets(
+      existing?.onboarding_meta as Record<string, unknown> | null,
+      {}
+    ),
+    ...(input.onboarding_meta ?? {}),
+  };
   const { error: updateErr } = await supabase
     .from("profiles")
     .update(updatePayload)

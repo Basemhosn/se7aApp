@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerClient } from "@/lib/supabase/server";
+import { findReferrerByCode } from "@/lib/referrals";
 
 /**
  * Magic-link callback. Supabase redirects here with a `code` query param;
@@ -29,11 +30,7 @@ export async function GET(request: NextRequest) {
   if (ref && /^[a-f0-9]{6,12}$/.test(ref)) {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
-      const { data: referrer } = await supabase
-        .from("profiles")
-        .select("user_id")
-        .eq("referral_code", ref)
-        .maybeSingle();
+      const referrer = await findReferrerByCode(ref).catch(() => null);
       if (referrer && referrer.user_id !== user.id) {
         await supabase
           .from("profiles")

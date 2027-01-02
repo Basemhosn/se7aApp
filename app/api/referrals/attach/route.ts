@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRouteClient } from "@/lib/supabase/server";
+import { findReferrerByCode } from "@/lib/referrals";
 import { attachReferralSchema } from "@/lib/schemas/referral";
 
 export const runtime = "nodejs";
@@ -52,11 +53,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: referrer } = await supabase
-    .from("profiles")
-    .select("user_id")
-    .eq("referral_code", parsed.data.referral_code)
-    .maybeSingle();
+  const referrer = await findReferrerByCode(parsed.data.referral_code);
   if (!referrer) {
     return NextResponse.json({ error: "code_not_found" }, { status: 404 });
   }

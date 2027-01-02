@@ -137,9 +137,24 @@ export async function checkFoodLimits(
   return { ok: true };
 }
 
-export function rateLimitedResponse(result: Extract<ScanLimitResult, { ok: false }>) {
-  const detail =
-    result.kind === "burst"
+const CHAT_LIMIT_COPY = {
+  en: {
+    burst: "You're sending messages quickly. Try again in a minute.",
+    daily: "You've reached today's message limit. Try again tomorrow.",
+  },
+  ar: {
+    burst: "أنت ترسل الرسائل بسرعة. حاول مرة أخرى بعد دقيقة.",
+    daily: "وصلت إلى حد الرسائل اليومي. حاول مرة أخرى غداً.",
+  },
+};
+
+export function rateLimitedResponse(
+  result: Extract<ScanLimitResult, { ok: false }>,
+  opts: { chatLocale?: "en" | "ar" } = {}
+) {
+  const detail = opts.chatLocale
+    ? CHAT_LIMIT_COPY[opts.chatLocale][result.kind]
+    : result.kind === "burst"
       ? "Too many scans in a short time. Try again in a minute."
       : "Daily scan limit reached. Try again tomorrow.";
   return Response.json(

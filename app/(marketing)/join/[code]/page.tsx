@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getServerClient } from "@/lib/supabase/server";
+import { findReferrerByCode } from "@/lib/referrals";
 import JoinForm from "./JoinForm";
 import { Wordmark } from "@/components/Wordmark";
 
@@ -15,12 +15,7 @@ export default async function JoinPage({
     notFound();
   }
 
-  const supabase = getServerClient();
-  const { data: referrer } = await supabase
-    .from("profiles")
-    .select("display_name, referral_code")
-    .eq("referral_code", code)
-    .maybeSingle();
+  const referrer = await findReferrerByCode(code);
 
   if (!referrer) {
     notFound();

@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
 import Svg, { Circle } from "react-native-svg";
 import { colors, font, spacing } from "@/lib/theme";
 
@@ -35,6 +36,7 @@ export const CalorieRing = memo(function CalorieRing({
    *  "eaten" shows kcal consumed so far. Planned mode ignores this. */
   mode?: "remaining" | "eaten";
 }) {
+  const { t } = useTranslation();
   const stroke = 14;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
@@ -120,12 +122,12 @@ export const CalorieRing = memo(function CalorieRing({
       <View style={styles.center} pointerEvents="none">
         <Text style={styles.kicker}>
           {planned
-            ? "PLANNED"
+            ? t("calorie_ring.planned")
             : over
-              ? "OVER TODAY"
+              ? t("calorie_ring.over")
               : mode === "eaten"
-                ? "EATEN"
-                : "REMAINING"}
+                ? t("calorie_ring.eaten")
+                : t("calorie_ring.remaining")}
         </Text>
         <Text style={[styles.big, !planned && over && { color: colors.coral }]}>
           {planned
