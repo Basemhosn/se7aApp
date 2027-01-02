@@ -1,4 +1,11 @@
 {
+  "calorie_ring": {
+    "planned": "مخطط",
+    "over": "تجاوزت اليوم",
+    "eaten": "المأكول",
+    "remaining": "المتبقي",
+    "macro_left": "{{label}} متبقي"
+  },
   "tabs": {
     "home": "الرئيسية",
     "log": "السجل",

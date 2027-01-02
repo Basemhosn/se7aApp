@@ -1741,6 +1741,7 @@ const MacroTile = memo(function MacroTile({
    *  remaining amount vs target. Progress bar always reflects eaten. */
   mode?: "eaten" | "left";
 }) {
+  const { t } = useTranslation();
   const pct = target > 0 ? Math.round((value / target) * 100) : 0;
   const displayValue =
     mode === "left" ? Math.max(0, Math.round(target - value)) : value;
@@ -1751,7 +1752,7 @@ const MacroTile = memo(function MacroTile({
         <Text style={styles.macroUnit}>{unit}</Text>
       </Text>
       <Text style={styles.macroLabel}>
-        {mode === "left" ? `${label} left` : label}
+        {mode === "left" ? t("calorie_ring.macro_left", { label }) : label}
       </Text>
       <View style={styles.macroBarBg}>
         <View

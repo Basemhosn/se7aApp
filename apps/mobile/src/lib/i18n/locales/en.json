@@ -1,4 +1,11 @@
 {
+  "calorie_ring": {
+    "planned": "PLANNED",
+    "over": "OVER TODAY",
+    "eaten": "EATEN",
+    "remaining": "REMAINING",
+    "macro_left": "{{label}} left"
+  },
   "tabs": {
     "home": "HOME",
     "log": "LOG",

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getRouteClient } from "@/lib/supabase/server";
 import { ageFromBirthdate, computeTargets } from "@/lib/macros";
+import { withCustomTargets } from "@/lib/customTargets";
 
 export const runtime = "nodejs";
 
@@ -176,6 +177,15 @@ export async function POST(request: Request) {
     patch.daily_protein_g = targets.daily_protein_g;
     patch.daily_carb_g = targets.daily_carb_g;
     patch.daily_fat_g = targets.daily_fat_g;
+    // This screen tells users a change here recomputes their targets, so
+    // hand-set ones are dropped.
+    patch.onboarding_meta = withCustomTargets(
+      (patch.onboarding_meta ?? current.onboarding_meta) as Record<
+        string,
+        unknown
+      > | null,
+      {}
+    );
   }
 
   if (Object.keys(patch).length === 0) {
