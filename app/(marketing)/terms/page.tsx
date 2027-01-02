@@ -12,7 +12,7 @@ export default function Terms() {
       </nav>
       <main className="prose">
         <h1>Terms of Service</h1>
-        <div className="updated">LAST UPDATED: AUGUST 2026</div>
+        <div className="updated">LAST UPDATED: JANUARY 2027</div>
 
         <p>
           These terms govern your use of SE7A (&quot;the app&quot;, &quot;we&quot;, &quot;us&quot;),
@@ -21,12 +21,11 @@ export default function Terms() {
           terms. If you don&apos;t agree, please don&apos;t use SE7A.
         </p>
 
-        <h2>Beta status</h2>
+        <h2>The service</h2>
         <p>
-          SE7A is currently in beta. Features may change, break, or be removed
-          without notice as we iterate with early users. We&apos;ll do our best
-          to preserve your data across changes, but we don&apos;t guarantee
-          uptime, availability, or backward compatibility during beta.
+          We improve SE7A continuously, so features may change or be removed. We&apos;ll
+          do our best to preserve your data across changes, but we don&apos;t guarantee
+          uninterrupted availability.
         </p>
 
         <h2>Not medical advice</h2>
@@ -63,8 +62,9 @@ export default function Terms() {
           Photos you upload (plates, menus) and logs you create remain yours.
           You grant us a limited license to process them so we can provide the
           service {"—"} specifically, to run AI analysis, store them in
-          your account, and display them back to you. We don&apos;t sell them,
-          share them, or use them to train AI models. Physique photos submitted
+          your account, and display them back to you. We don&apos;t sell them
+          or use them to train AI models. We share them only with the service providers
+          listed in our <a href="/privacy">Privacy Policy</a>. Physique photos submitted
           to the body-scan feature are processed in memory and{" "}
           <strong>never stored</strong>.
         </p>
@@ -87,12 +87,31 @@ export default function Terms() {
           </li>
         </ul>
 
-        <h2>Fees</h2>
+        <h2>Subscriptions</h2>
         <p>
-          SE7A is free during beta. If we introduce paid tiers or subscriptions,
-          existing users will be notified in advance and given a fair grace
-          period before any charges apply.
+          SE7A is free to use with limits. SE7A Pro is an optional auto-renewing
+          subscription, billed monthly or yearly, that unlocks the features shown on the
+          subscription screen. The price in your currency is shown before you subscribe.
         </p>
+        <ul>
+          <li>
+            New subscribers may get a 3-day free trial. If you don&apos;t cancel before it
+            ends, the subscription starts and you are charged.
+          </li>
+          <li>
+            Payment is charged to your Apple ID or Google Play account. The subscription
+            renews automatically at the same length and price unless you cancel at least
+            24 hours before the end of the current period.
+          </li>
+          <li>
+            You can manage or cancel it in your Apple ID or Google Play subscription
+            settings. Deleting the app or your SE7A account does not cancel it.
+          </li>
+          <li>
+            Refunds are handled by Apple or Google under their own policies. We&apos;ll tell
+            you before any price change, as their rules require.
+          </li>
+        </ul>
 
         <h2>Termination</h2>
         <p>
@@ -111,7 +130,7 @@ export default function Terms() {
           service, including but not limited to health outcomes, dietary
           decisions, or reliance on AI-generated estimates. Your total remedy
           from us in any matter is limited to what you paid us in the last
-          twelve months {"—"} which during beta is zero.
+          twelve months.
         </p>
 
         <h2>Changes</h2>

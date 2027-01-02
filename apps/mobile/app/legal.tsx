@@ -8,10 +8,9 @@ import { BackButton } from "@/components/BackButton";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { track } from "@/lib/analytics";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legalUrls";
 import { RowLink, settingsStyles } from "@/components/SettingsAtoms";
 import { colors, font, radius, spacing } from "@/lib/theme";
-
-const WEB_BASE = "https://se7a.vercel.app";
 
 /**
  * Legal sub-screen. Hosts:
@@ -29,8 +28,8 @@ export default function LegalScreen() {
   const [exporting, setExporting] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
 
-  const openTerms = () => Linking.openURL(`${WEB_BASE}/terms`);
-  const openPrivacy = () => Linking.openURL(`${WEB_BASE}/privacy`);
+  const openTerms = () => Linking.openURL(TERMS_URL);
+  const openPrivacy = () => Linking.openURL(PRIVACY_URL);
   const openSupport = () =>
     Linking.openURL("mailto:hello@se7a.app?subject=SE7A%20support");
 
