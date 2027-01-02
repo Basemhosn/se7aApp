@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/BackButton";
 import { api } from "@/lib/api";
+import { ensureAiConsent, getAiConsent, setAiConsent } from "@/lib/aiConsent";
 import { useAuth } from "@/auth/AuthContext";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import {
@@ -34,6 +35,35 @@ export default function Settings() {
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language === "ar";
   const [deleting, setDeleting] = useState<Deleting>("idle");
+
+  const [aiAllowed, setAiAllowed] = useState(false);
+  const refreshAi = useCallback(async () => {
+    setAiAllowed((await getAiConsent()) === "granted");
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshAi();
+    }, [refreshAi])
+  );
+
+  const changeAiSharing = async () => {
+    if (!aiAllowed) {
+      await ensureAiConsent();
+      await refreshAi();
+      return;
+    }
+    Alert.alert(t("ai_consent.off_title"), t("ai_consent.off_body"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("ai_consent.off_confirm"),
+        style: "destructive",
+        onPress: async () => {
+          await setAiConsent("declined");
+          await refreshAi();
+        },
+      },
+    ]);
+  };
 
   const doDelete = async () => {
     setDeleting("deleting");
@@ -134,6 +164,12 @@ export default function Settings() {
                   : "Connections"
             }
             onPress={() => router.push("/connections" as never)}
+          />
+          <MenuRow
+            icon="shield-checkmark-outline"
+            label={t("ai_consent.settings_label")}
+            value={t(aiAllowed ? "ai_consent.on" : "ai_consent.off")}
+            onPress={changeAiSharing}
           />
           <MenuRow
             icon="notifications-outline"

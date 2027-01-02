@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import i18n from "./i18n";
+import { ensureAiConsent, needsAiConsent } from "./aiConsent";
 import { supabase } from "./supabase";
 
 const BASE = process.env.EXPO_PUBLIC_API_BASE ?? "https://se7a.app";
@@ -64,6 +65,20 @@ export class RateLimitedError extends ApiError {
     this.retryAfterSec = details.retry_after_sec ?? 60;
     this.kind = details.kind ?? "unknown";
   }
+}
+
+/** The user hasn't allowed sharing data with AI providers. Carries
+ *  translated copy, because callers show error messages as they are. */
+export class AiConsentRequiredError extends ApiError {
+  constructor() {
+    super(0, i18n.t("ai_consent.blocked"));
+  }
+}
+
+/** Ask for AI permission before the request leaves the device. */
+async function requireAiConsent(path: string, method: string): Promise<void> {
+  if (!needsAiConsent(path, method)) return;
+  if (!(await ensureAiConsent())) throw new AiConsentRequiredError();
 }
 
 /** Human-friendly rate-limit copy the caller can drop into an Alert. */
@@ -188,6 +203,7 @@ export async function api<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
+  await requireAiConsent(path, init.method ?? "GET");
   const headers = {
     "Content-Type": "application/json",
     ...localeHeader(),
@@ -237,6 +253,7 @@ export async function apiUpload<T>(
   file: { uri: string; mimeType: string; fileName?: string },
   extra: Record<string, string> = {}
 ): Promise<T> {
+  await requireAiConsent(path, "POST");
   const form = new FormData();
   // React Native FormData accepts this shape natively.
   form.append(field, {
@@ -285,6 +302,7 @@ export async function streamTextPost(
   body: unknown,
   onChunk: (fullText: string) => void
 ): Promise<string> {
+  await requireAiConsent(path, "POST");
   const auth = await bearerHeader();
   const headers = {
     "Content-Type": "application/json",

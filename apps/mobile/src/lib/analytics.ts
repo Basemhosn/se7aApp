@@ -60,6 +60,7 @@ export function resetAnalytics() {
  */
 export type EventName =
   | "app_opened"
+  | "ai_consent_changed"
   | "signup_completed"
   | "onboarding_started"
   | "onboarding_completed"

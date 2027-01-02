@@ -12,6 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { BackButton } from "@/components/BackButton";
 import { api } from "@/lib/api";
+import { ensureAiConsent } from "@/lib/aiConsent";
 import { colors, font, radius, spacing } from "@/lib/theme";
 
 interface WrappedResponse {
@@ -73,7 +74,9 @@ export default function WeeklyWrapped() {
 
   const load = useCallback(async () => {
     try {
-      const res = await api<WrappedResponse>("/api/wrapped");
+      // The recap works without AI; only the coach's one-liner needs it.
+      const ai = (await ensureAiConsent({ auto: true })) ? 1 : 0;
+      const res = await api<WrappedResponse>(`/api/wrapped?ai=${ai}`);
       setData(res);
     } catch {
       setData(null);

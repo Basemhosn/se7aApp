@@ -107,7 +107,9 @@ export default function Privacy() {
           When you use an AI feature, the photo, message or text you submit and the
           relevant context from your profile, logs and connected health data are sent from
           our server to AI providers to generate plans, answer you, read menus, and
-          estimate nutrition. Our primary provider is{" "}
+          estimate nutrition. The latest version of the app asks for your permission
+          before sending anything to an AI provider. You can change your choice at any time
+          in Settings, under AI data sharing. Our primary provider is{" "}
           <strong>Anthropic</strong>. If it is temporarily unavailable,
           photo scans fail over to <strong>OpenAI</strong> or <strong>Google</strong> so
           the feature stays reliable. All AI providers are contractually prohibited from

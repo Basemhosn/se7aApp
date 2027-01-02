@@ -19,6 +19,7 @@ import { Btn } from "@/components/Btn";
 import { Skeleton } from "@/components/Skeleton";
 import { router } from "expo-router";
 import { api } from "@/lib/api";
+import { ensureAiConsent } from "@/lib/aiConsent";
 import { useEntitlement } from "@/lib/EntitlementContext";
 import { WORKOUTS_ENABLED } from "@/lib/featureFlags";
 import { writeWeightKg } from "@/lib/healthkit";
@@ -259,8 +260,12 @@ export default function ReportScreen() {
       const staleMs = Date.now() - new Date(report.weekly_summary_at).getTime();
       if (staleMs < 24 * 3600 * 1000) return;
     }
-    api("/api/reports/weekly-refresh", { method: "POST" })
-      .then(() => load())
+    ensureAiConsent({ auto: true })
+      .then(async (allowed) => {
+        if (!allowed) return;
+        await api("/api/reports/weekly-refresh", { method: "POST" });
+        await load();
+      })
       .catch(() => {});
   }, [report, load]);
 

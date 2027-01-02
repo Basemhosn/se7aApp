@@ -28,6 +28,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { AuthProvider } from "@/auth/AuthContext";
 import { EntitlementProvider } from "@/lib/EntitlementContext";
+import { AiConsentPrompt } from "@/components/AiConsentPrompt";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LogoIntroOverlay } from "@/components/LogoIntroOverlay";
 import { queryClient } from "@/lib/queryClient";
@@ -194,6 +195,7 @@ function RootLayout() {
                     options={{ gestureEnabled: false }}
                   />
                 </Stack>
+                <AiConsentPrompt />
                 {/* Logo intro — first install only. Rendered at the
                  *  provider root so it floats above the tab bar and
                  *  any navigation state. Component unmounts itself

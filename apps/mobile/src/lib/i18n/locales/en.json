@@ -1249,5 +1249,24 @@
         "d": "Three full months on the app"
       }
     }
+  },
+  "ai_consent": {
+    "title": "Allow SE7A to use AI?",
+    "intro": "Scans, voice logs, food search, meal ideas, plans and the coach use AI from other companies. We need your permission before we send them your data.",
+    "what_title": "What we send",
+    "what_body": "The photo, recording, message or search you submit, plus the details needed to answer it. These can include your name, date of birth, sex, body measurements, goals, injuries, meals and workouts. They can also include connected health data, such as weight, sleep, activity and recovery from Apple Health, Health Connect, Whoop, Oura or Ultrahuman. Cycle data is sent to the coach only if you turn that on separately.",
+    "who_title": "Who receives it",
+    "who_body": "Anthropic (Claude) handles most requests. OpenAI turns voice recordings into text. OpenAI or Google may read a scan if Anthropic is unavailable. They may not use your data to train their AI.",
+    "control_title": "Your choice",
+    "control_body": "You can say no and still log meals by hand, scan barcodes and track your progress. You can change this at any time in Settings, under AI data sharing.",
+    "allow": "Allow",
+    "decline": "Don't allow",
+    "blocked": "This feature needs your permission to share data with our AI providers. You can allow it in Settings, under AI data sharing.",
+    "settings_label": "AI data sharing",
+    "on": "On",
+    "off": "Off",
+    "off_title": "Turn off AI data sharing?",
+    "off_body": "Scans, voice logs, food search, meal ideas, plans and the coach will stop working until you allow it again.",
+    "off_confirm": "Turn off"
   }
 }

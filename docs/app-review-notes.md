@@ -99,6 +99,10 @@ with BMI < 17 and redirects them to a physician.
 
 ## AI providers (data flow)
 
+- **Permission first (guideline 5.1.2(i)):** before the first AI request
+  the app shows a full-screen question that names the providers and the
+  data sent. Nothing goes to an AI provider unless the user taps Allow.
+  They can change it in Settings → AI data sharing.
 - **All AI calls route through our Vercel server.** Mobile never calls
   providers directly.
 - **Primary — Anthropic:** vision for scans + text for coach/meal plans.
